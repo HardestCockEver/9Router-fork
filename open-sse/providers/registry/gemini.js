@@ -1,11 +1,12 @@
+import { GOOGLE_OAUTH_CLIENT } from "../shared.js";
+
 export default {
   "id": "gemini",
   "alias": "gemini",
   "transport": {
     "baseUrl": "https://generativelanguage.googleapis.com/v1beta/models",
     "format": "gemini",
-    "clientId": "REDACTED_GOOGLE_OAUTH_ID_3",
-    "clientSecret": "REDACTED_GOOGLE_OAUTH_SECRET_1"
+    ...GOOGLE_OAUTH_CLIENT
   },
   "models": [
     {
