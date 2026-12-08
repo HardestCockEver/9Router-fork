@@ -152,3 +152,42 @@ describe("model prompts settings API", () => {
       .toEqual([[false, ""], [true, "PROMPT B"]]);
   });
 });
+
+describe("REA Allow model scope", () => {
+  it("uses the resolved model and keeps other models outside the scope", async () => {
+    expect((await patch({ reaAllowEnabled: true, reaAllowModels: ["cx/sample", "codex/sample"] })).status).toBe(200);
+    expect(fx.settings.reaAllowModels).toEqual(["codex/sample"]);
+    await chat("cx/sample");
+    await chat("openai/sample");
+    expect(fx.core.mock.calls.map(([options]) => options.reaAllowEnabled)).toEqual([true, false]);
+  });
+
+  it("leaves fallback members' messages intact when only the first member is selected", async () => {
+    fx.settings.customPromptsByModel = {};
+    fx.settings.reaAllowEnabled = true;
+    fx.settings.reaAllowModels = ["openai/model-a"];
+    fx.core.mockImplementation(async ({ body, reaAllowEnabled }) => {
+      if (reaAllowEnabled) {
+        body.messages[0].content = "changed on first attempt only";
+        return { success: false, status: 500, error: "retry", response: new Response("retry", { status: 500 }) };
+      }
+      return { success: true, response: Response.json({ choices: [{ message: { content: "OK" } }] }) };
+    });
+    await chat("nested");
+    expect(fx.core.mock.calls.map(([options]) => options.reaAllowEnabled)).toEqual([true, false]);
+    expect(fx.core.mock.calls[1][0].body.messages[0].content).toBe("hello");
+  });
+
+  it.each([[true, [], false], [false, ["openai/model-b"], false], [true, null, true]])(
+    "honors the switch (%s), scope (%j) and legacy global mode", async (enabled, models, expected) => {
+      await patch({ reaAllowEnabled: enabled, reaAllowModels: models });
+      await chat("openai/model-b");
+      expect(fx.core.mock.calls[0][0].reaAllowEnabled).toBe(expected);
+    },
+  );
+
+  it.each([["all"], [["fallback"]], [["openai/*"]], [[null]]])("rejects invalid scopes: %j", async (reaAllowModels) => {
+    expect((await patch({ reaAllowModels })).status).toBe(400);
+    expect(fx.updateSettings).not.toHaveBeenCalled();
+  });
+});

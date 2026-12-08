@@ -63,6 +63,8 @@ const DEFAULT_SETTINGS = {
   customPrompt: "",
   // REA allow: replace built-in security-policy paragraphs with REA guidance.
   reaAllowEnabled: false,
+  // An array limits the scope to concrete models; null preserves all-model mode.
+  reaAllowModels: [],
   // Extra instructions only for explicitly configured provider/model pairs.
   customPromptsByModel: {},
   pxpipeEnabled: false,
@@ -82,6 +84,9 @@ async function readRaw() {
 // Merge raw settings with defaults; backward-compat for missing keys
 export function mergeWithDefaults(raw) {
   const merged = { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  if (raw?.reaAllowEnabled === true && !Object.hasOwn(raw, "reaAllowModels")) {
+    merged.reaAllowModels = null;
+  }
   for (const [key, defVal] of Object.entries(DEFAULT_SETTINGS)) {
     if (merged[key] === undefined) {
       if (

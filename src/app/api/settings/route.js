@@ -43,6 +43,21 @@ export async function PATCH(request) {
     // Strip protected secrets before any internal handling sets them
     for (const key of PROTECTED_SETTING_KEYS) delete body[key];
 
+    if (Object.hasOwn(body, "reaAllowModels") && body.reaAllowModels !== null) {
+      if (!Array.isArray(body.reaAllowModels)) {
+        return NextResponse.json({ error: "REA Allow models must be an array or null" }, { status: 400 });
+      }
+      const models = new Set();
+      for (const target of body.reaAllowModels) {
+        const resolved = await resolveCustomPromptTarget(target);
+        if (!resolved || resolved.resolved_model.endsWith("/*")) {
+          return NextResponse.json({ error: "Select a concrete provider/model for REA Allow" }, { status: 400 });
+        }
+        models.add(resolved.resolved_model);
+      }
+      body.reaAllowModels = [...models];
+    }
+
     if (Object.prototype.hasOwnProperty.call(body, "customPromptsByModel")) {
       const prompts = body.customPromptsByModel;
       if (!prompts || typeof prompts !== "object" || Array.isArray(prompts)) {

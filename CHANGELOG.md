@@ -1,6 +1,7 @@
 # Upstream sync: v0.5.128 (2026-12-08)
 
 - Updated the fork to upstream v0.5.128 while keeping per-model prompts, the Knua integration, Ashna Web, Venice Web, and Amazon Quick.
+- Token Saver can limit REA Allow to selected provider/model pairs, including individual members of a combo.
 
 # v0.1.0 (custom fork, 2026-11-23)
 

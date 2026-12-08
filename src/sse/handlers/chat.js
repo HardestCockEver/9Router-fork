@@ -314,10 +314,13 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     const chatSettings = await getSettings();
     const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
     const customPromptSettings = resolveCustomPrompt(chatSettings, modelInfo);
+    const reaAllowModels = chatSettings.reaAllowModels;
+    const reaAllowEnabled = chatSettings.reaAllowEnabled === true && (
+      reaAllowModels == null || (Array.isArray(reaAllowModels) && reaAllowModels.includes(`${provider}/${model}`))
+    );
     const result = await handleChatCore({
-      // Injection mutates nested message/system fields. Keep this attempt's
-      // prompt out of the original conversation reused by account/combo retries.
-      body: { ...(customPromptSettings.customPromptEnabled ? structuredClone(body) : body), model: `${provider}/${model}` },
+      // Keep changes to nested prompt fields local to this routing attempt.
+      body: { ...(customPromptSettings.customPromptEnabled || reaAllowEnabled ? structuredClone(body) : body), model: `${provider}/${model}` },
       modelInfo: { provider, model },
       credentials: refreshedCredentials,
       log,
@@ -335,7 +338,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       cavemanLevel: chatSettings.cavemanLevel || "full",
       ponytailEnabled: !!chatSettings.ponytailEnabled,
       ponytailLevel: chatSettings.ponytailLevel || "full",
-      reaAllowEnabled: !!chatSettings.reaAllowEnabled,
+      reaAllowEnabled,
       ...customPromptSettings,
       pxpipeEnabled: !!chatSettings.pxpipeEnabled,
       pxpipeMinChars: chatSettings.pxpipeMinChars,
