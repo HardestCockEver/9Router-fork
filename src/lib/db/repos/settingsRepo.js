@@ -58,11 +58,13 @@ const DEFAULT_SETTINGS = {
   cavemanLevel: "full",
   ponytailEnabled: false,
   ponytailLevel: "full",
-  // User-authored system prompt, injected independently of the built-in savers.
+  // Global prompt applies unless a model has an explicit override.
   customPromptEnabled: false,
   customPrompt: "",
   // REA allow: replace built-in security-policy paragraphs with REA guidance.
   reaAllowEnabled: false,
+  // Extra instructions only for explicitly configured provider/model pairs.
+  customPromptsByModel: {},
   pxpipeEnabled: false,
   pxpipeAutoInstall: true,
   pxpipeMinChars: 25000,
@@ -112,19 +114,34 @@ export async function getSettings() {
 }
 
 // Atomic read-merge-write inside transaction (prevents losing concurrent updates)
-export async function updateSettings(updates) {
+async function mutateSettings(transform) {
   const db = await getAdapter();
   let next;
   db.transaction(function () {
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
     const current = row ? parseJson(row.data, {}) : {};
-    next = { ...current, ...updates };
+    next = transform(current);
     db.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
       [stringifyJson(next)],
     );
   });
   return mergeWithDefaults(next);
+}
+
+export async function updateSettings(updates) {
+  return mutateSettings((current) => ({ ...current, ...updates }));
+}
+
+// Merge one model inside the transaction, so parallel writes for other models
+// or unrelated settings cannot be lost.
+export async function setModelCustomPrompt(modelKey, config) {
+  return mutateSettings((current) => {
+    const customPromptsByModel = { ...(current.customPromptsByModel || {}) };
+    if (!config.prompt.trim()) delete customPromptsByModel[modelKey];
+    else customPromptsByModel[modelKey] = { enabled: config.enabled, prompt: config.prompt };
+    return { ...current, customPromptsByModel };
+  });
 }
 
 export async function isCloudEnabled() {

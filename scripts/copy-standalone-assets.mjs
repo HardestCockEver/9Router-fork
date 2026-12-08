@@ -37,6 +37,24 @@ export function copyStandaloneAssets({ projectRoot = process.cwd(), distDir = pr
     cpSync(serverWrapperSource, serverWrapperDestination, { force: true });
     console.log(`[standalone-assets] Copied custom-server.js to ${serverWrapperDestination}`);
   }
+
+  // MITM runs as a separate Node process. Next traces server.js but misses its
+  // relative CommonJS dependencies, including the native identity helper.
+  const mitmSource = resolve(projectRoot, "src", "mitm");
+  if (existsSync(mitmSource)) {
+    cpSync(mitmSource, resolve(standaloneDir, "src", "mitm"), { recursive: true, force: true });
+    const toolHostsSource = resolve(projectRoot, "src", "shared", "constants", "mitmToolHosts.js");
+    if (existsSync(toolHostsSource)) {
+      cpSync(toolHostsSource, resolve(standaloneDir, "src", "shared", "constants", "mitmToolHosts.js"), { force: true });
+    }
+    // Certificate generation is required directly by the subprocess, outside
+    // Next's module graph. node-forge has no runtime package dependencies.
+    const forgeSource = resolve(projectRoot, "node_modules", "node-forge");
+    if (existsSync(forgeSource)) {
+      cpSync(forgeSource, resolve(standaloneDir, "node_modules", "node-forge"), { recursive: true, force: true });
+    }
+    console.log("[standalone-assets] Copied MITM runtime and shared host definitions");
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(dirname(fileURLToPath(import.meta.url)), "copy-standalone-assets.mjs")) {

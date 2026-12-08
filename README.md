@@ -373,6 +373,17 @@ Default URLs:
   </table>
 </div>
 
+**Amazon Quick:** Open Providers → Amazon Quick → Connect, then use the OAuth
+sign-in link. If the browser cannot reach its localhost callback, paste the
+full callback URL into the dialog; a second link completes the account
+discovery step. A Quick session already saved on this machine can be imported
+with **Use an existing Quick login**. The four `aws-quick/*` model IDs are
+Quick agent modes (`fast`, `balanced`, `smart`, `advanced`); Quick chooses the
+actual model for each turn. This integration uses
+[magpie-aws-quick](https://github.com/httpdone/magpie-aws-quick)'s private Quick
+protocol, which may violate AWS terms and put the account at risk.
+The Console Log shows Quick's `resolved_model_id` after each turn.
+
 ### 🆓 Free Providers
 
 <div align="center">
@@ -613,6 +624,43 @@ With Ponytail:    shortest working diff, no unrequested abstractions, fewer toke
 ```
 
 Never trades away: input validation, error handling that prevents data loss, security, accessibility, or anything explicitly requested. Enable in Dashboard → Endpoint → Ponytail. Stacks with Caveman (output terseness) and RTK (input compression).
+
+### Custom system prompts per model
+
+Open **Dashboard → Token Saver → Custom system prompt**, add or browse a
+`provider/model`, enter its prompt, and click **Save prompts**. Only explicitly
+configured models receive extra instructions. A disabled override injects
+nothing for that model; clearing it returns to the global custom prompt setting.
+Existing client system instructions
+are preserved. Combos use the selected member's own provider/model prompt on
+each attempt. When a combo falls back, only the next member's prompt is applied;
+the previous member's prompt is not carried over.
+
+The settings API also accepts `PATCH /api/settings`:
+
+```json
+{
+  "customPromptsByModel": {
+    "cx/gpt-5.6": { "enabled": true, "prompt": "Reply in Vietnamese." },
+    "kr/claude-sonnet-4.6": { "enabled": true, "prompt": "Keep explanations concise." }
+  }
+}
+```
+
+Provider aliases and custom provider prefixes are resolved to provider IDs when
+saved. `customPromptsByModel` replaces the complete override map; send `{}` to
+clear all overrides.
+
+For backend integrations, use the dedicated endpoint to read or update one model
+without replacing the map: `GET /api/integrations/knua/custom-prompt?model=cx%2Fgpt-5.6`
+and `PATCH /api/integrations/knua/custom-prompt` with
+`{ "model": "cx/gpt-5.6", "enabled": true, "prompt": "Reply in Vietnamese." }`.
+Authenticate with `Authorization: Bearer <prompt-management-token>`. Set
+`KNUA_CUSTOM_PROMPT_TOKEN_SHA256` on the router to that token's SHA-256 hex digest.
+The token grants access only to this endpoint. A blank prompt removes that model's
+entry; no global settings or inference credentials are changed.
+For a combo, configure each concrete provider/model member as needed. Pass that
+member's provider/model to this endpoint, not the combo name.
 
 ### 🎯 Smart 3-Tier Fallback
 

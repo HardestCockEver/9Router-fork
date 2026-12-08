@@ -1,9 +1,62 @@
 import { describe, it, expect } from "vitest";
-import { injectCustomPrompt } from "../../open-sse/rtk/customPrompt.js";
+import { injectCustomPrompt, resolveCustomPrompt } from "../../open-sse/rtk/customPrompt.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { ROLE } from "../../open-sse/translator/schema/roles.js";
 
 const SEP = "\n\n";
+
+describe("resolveCustomPrompt", () => {
+  const modelInfo = { provider: "openai", model: "model-a" };
+  const global = { customPromptEnabled: true, customPrompt: "GLOBAL" };
+  const unchanged = { customPromptEnabled: false, customPrompt: "" };
+
+  it("uses the global prompt for models without an explicit override", () => {
+    const expected = { customPromptEnabled: true, customPrompt: "GLOBAL" };
+    expect(resolveCustomPrompt(global, modelInfo)).toEqual(expected);
+    expect(resolveCustomPrompt({ ...global, customPromptsByModel: {} }, modelInfo)).toEqual(expected);
+    expect(resolveCustomPrompt({ ...global, customPromptEnabled: false }, modelInfo)).toEqual(unchanged);
+  });
+
+  it("uses the model prompt instead of the global prompt, with the global toggle on or off", () => {
+    for (const customPromptEnabled of [true, false]) {
+      expect(resolveCustomPrompt({
+        ...global, customPromptEnabled,
+        customPromptsByModel: { "openai/model-a": { enabled: true, prompt: "MODEL" } },
+      }, modelInfo)).toEqual({ customPromptEnabled: true, customPrompt: "MODEL" });
+    }
+  });
+
+  it("keeps model prompts isolated by provider and model, including model ids with slashes", () => {
+    const settings = {
+      ...global,
+      customPromptsByModel: {
+        "openai/model-a": { enabled: true, prompt: "A" },
+        "openrouter/org/model-b": { enabled: true, prompt: "B" },
+      },
+    };
+    expect(resolveCustomPrompt(settings, { provider: "codex", model: "model-a" })).toEqual({ customPromptEnabled: true, customPrompt: "GLOBAL" });
+    expect(resolveCustomPrompt(settings, { provider: "openai", model: "model-b" })).toEqual({ customPromptEnabled: true, customPrompt: "GLOBAL" });
+    expect(resolveCustomPrompt(settings, { provider: "openrouter", model: "org/model-b" }))
+      .toEqual({ customPromptEnabled: true, customPrompt: "B" });
+  });
+
+  it.each([{ enabled: false, prompt: "MODEL" }, { enabled: true, prompt: " \n" }])(
+    "injects nothing for a disabled or blank override even when the global prompt is on: %j", (override) => {
+      const resolved = resolveCustomPrompt({
+        ...global, customPromptsByModel: { "openai/model-a": override },
+      }, modelInfo);
+      const body = { messages: [{ role: ROLE.USER, content: "hello" }] };
+      if (resolved.customPromptEnabled) injectCustomPrompt(body, FORMATS.OPENAI, resolved.customPrompt);
+      expect(body.messages).toEqual([{ role: ROLE.USER, content: "hello" }]);
+    }
+  );
+
+  it("ignores a malformed override from an imported settings file", () => {
+    expect(resolveCustomPrompt({
+      ...global, customPromptsByModel: { "openai/model-a": { enabled: true, prompt: 42 } },
+    }, modelInfo)).toEqual(unchanged);
+  });
+});
 
 describe("injectCustomPrompt", () => {
   it("does nothing when the prompt is empty or blank", () => {
@@ -58,5 +111,11 @@ describe("injectCustomPrompt", () => {
     const body = { instructions: "hello", input: [] };
     injectCustomPrompt(body, FORMATS.OPENAI_RESPONSES, "MY PROMPT");
     expect(body.instructions).toBe(`hello${SEP}MY PROMPT`);
+  });
+
+  it("adds instructions to native Responses string input without changing the input", () => {
+    const body = { input: "hello" };
+    expect(injectCustomPrompt(body, FORMATS.OPENAI_RESPONSES, "MY PROMPT")).toBe(true);
+    expect(body).toEqual({ input: "hello", instructions: "MY PROMPT" });
   });
 });

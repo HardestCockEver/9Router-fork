@@ -14,6 +14,7 @@ import {
   isNousApiKeyAccepted,
 } from "open-sse/services/nous.js";
 import { normalizeProviderId } from "@/lib/providerNormalization";
+import { fetchWebIdentity } from "open-sse/services/webIdentity.js";
 
 // Probe a webSearch/webFetch provider using its searchConfig/fetchConfig.
 // Returns true if API key is accepted (status !== 401 && !== 403).
@@ -110,6 +111,10 @@ export async function POST(request) {
 
     // Validate with each provider
     try {
+      if (provider === "ashna-web" || provider === "venice-web") {
+        const identity = await fetchWebIdentity(provider, apiKey);
+        return NextResponse.json({ valid: identity.ok, error: identity.error || null });
+      }
       if (isOpenAICompatibleProvider(provider)) {
         const node = await getProviderNodeById(provider);
         if (!node) {

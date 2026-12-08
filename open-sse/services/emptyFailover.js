@@ -31,9 +31,10 @@ import { parseSSELine } from "../utils/streamHelpers.js";
 //   * delta.role — 9router emits {role:"assistant"} on the first frame regardless of
 //     content; treating it as content would defeat the whole check (and A0's own retry,
 //     which is gated on "no chunk received yet").
-//   * reasoning_content / delta.reasoning — a think-then-abort produces reasoning only,
-//     which A0 treats as an unusable-but-non-empty turn; it must still fall through.
-export function deltaHasClientContent(delta) {
+//   * reasoning_content / delta.reasoning — normally excluded so a think-then-abort
+//     can fall through. Providers opting into reasoningCommitsStream expose real
+//     thinking immediately and therefore cannot silently replace that answer.
+export function deltaHasClientContent(delta, { includeReasoning = false } = {}) {
   if (!delta || typeof delta !== "object") return false;
   const c = delta.content;
   if (typeof c === "string" && c.length > 0) return true;
@@ -41,6 +42,7 @@ export function deltaHasClientContent(delta) {
   if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) return true;
   // OpenAI "Responses" style / non-chat deltas occasionally use output_text
   if (typeof delta.output_text === "string" && delta.output_text.length > 0) return true;
+  if (includeReasoning && [delta.reasoning_content, delta.reasoning].some(nonEmptyString)) return true;
   return false;
 }
 
@@ -53,16 +55,18 @@ export function deltaHasClientContent(delta) {
 const nonEmptyString = (s) => typeof s === "string" && s.length > 0;
 
 // Anthropic Messages event.
-function inspectClaudeEvent(obj) {
+function inspectClaudeEvent(obj, includeReasoning) {
   let content = false, finishReason = null;
   if (obj.type === CLAUDE_EVENT.CONTENT_BLOCK_DELTA) {
     const d = obj.delta || {};
     if (d.type === CLAUDE_DELTA.TEXT && nonEmptyString(d.text)) content = true;
     if (d.type === CLAUDE_DELTA.INPUT_JSON && nonEmptyString(d.partial_json)) content = true;
+    if (includeReasoning && d.type === CLAUDE_DELTA.THINKING && nonEmptyString(d.thinking)) content = true;
   } else if (obj.type === CLAUDE_EVENT.CONTENT_BLOCK_START) {
     const b = obj.content_block || {};
     if (b.type === CLAUDE_BLOCK.TOOL_USE) content = true;
     if (b.type === CLAUDE_BLOCK.TEXT && nonEmptyString(b.text)) content = true;
+    if (includeReasoning && b.type === CLAUDE_BLOCK.THINKING && nonEmptyString(b.thinking)) content = true;
   } else if (obj.type === CLAUDE_EVENT.MESSAGE_DELTA && obj.delta?.stop_reason) {
     // refusal → content_filter (the translator renders content_filter as refusal for Claude clients)
     finishReason = toOpenAIFinish(obj.delta.stop_reason, FORMATS.CLAUDE);
@@ -78,9 +82,13 @@ const RESPONSES_INCOMPLETE_FINISH = {
   [RESPONSES_INCOMPLETE_REASON.CONTENT_FILTER]: OPENAI_FINISH.CONTENT_FILTER,
   [RESPONSES_INCOMPLETE_REASON.MAX_OUTPUT_TOKENS]: OPENAI_FINISH.LENGTH,
 };
-function inspectResponsesEvent(obj) {
+function inspectResponsesEvent(obj, includeReasoning) {
   let content = false, finishReason = null;
   switch (obj.type) {
+    case RESPONSES_EVENT.REASONING_TEXT_DELTA:
+    case RESPONSES_EVENT.REASONING_SUMMARY_TEXT_DELTA:
+      content = includeReasoning && nonEmptyString(obj.delta);
+      break;
     case RESPONSES_EVENT.OUTPUT_TEXT_DELTA:
     case RESPONSES_EVENT.FUNCTION_CALL_ARGUMENTS_DELTA:
     case RESPONSES_EVENT.CUSTOM_TOOL_CALL_INPUT_DELTA:
@@ -108,15 +116,16 @@ function inspectResponsesEvent(obj) {
 
 // Inspect one complete client-format SSE line (parsed with the shared parseSSELine) and report
 // whether it carries content and/or a finish reason. Non-data lines and "[DONE]" carry nothing.
-export function inspectSSELine(line) {
+export function inspectSSELine(line, { includeReasoning = false } = {}) {
   const parsed = parseSSELine(line.trimStart());
   if (!parsed || parsed.done) return { content: false, finishReason: null };
   if (typeof parsed.type === "string" && !Array.isArray(parsed.choices)) {
-    return parsed.type.startsWith(RESPONSES_EVENT_PREFIX) ? inspectResponsesEvent(parsed) : inspectClaudeEvent(parsed);
+    return parsed.type.startsWith(RESPONSES_EVENT_PREFIX)
+      ? inspectResponsesEvent(parsed, includeReasoning) : inspectClaudeEvent(parsed, includeReasoning);
   }
   let content = false, finishReason = null;
   for (const choice of parsed.choices || []) {
-    if (deltaHasClientContent(choice.delta || choice.message || {})) content = true;
+    if (deltaHasClientContent(choice.delta || choice.message || {}, { includeReasoning })) content = true;
     if (choice.finish_reason) finishReason = choice.finish_reason;
   }
   return { content, finishReason };
@@ -129,7 +138,7 @@ export function scanSSEBuffer(text, state = { sawContent: false, finishReason: n
   const lines = text.split("\n");
   state.pending = lines.pop();
   for (const line of lines) {
-    const info = inspectSSELine(line);
+    const info = inspectSSELine(line, state);
     if (info.content) state.sawContent = true;
     if (info.finishReason) state.finishReason = info.finishReason;
   }
@@ -149,11 +158,11 @@ export function isNoRetryFinish(finishReason) {
 // possibly-valid slow stream). Returns the decision, the buffered head bytes, the live reader,
 // and — if the deadline fired mid-read — the still-pending read() (`pendingRead`) so the caller
 // can resume from it WITHOUT abandoning the chunk it will deliver.
-export async function peekStreamForContent(body, { deadlineMs = EMPTY_PEEK_DEADLINE_MS } = {}) {
+export async function peekStreamForContent(body, { deadlineMs = EMPTY_PEEK_DEADLINE_MS, includeReasoning = false } = {}) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const headChunks = [];
-  const state = { sawContent: false, finishReason: null };
+  const state = { sawContent: false, finishReason: null, includeReasoning };
   let textBuf = "";
 
   // Clamp: 0 / NaN / negative would otherwise disable the timeout and let a stalled-but-open

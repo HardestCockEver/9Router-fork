@@ -9,6 +9,9 @@ import https from "node:https";
 import { extractCookieValue, normalizeSessionCookieHeader, normalizeCookieHeaderInput } from "../utils/webCookieAuth.js";
 import { normalizeGeminiValidationCookie } from "../utils/geminiCookies.js";
 import { grokTlsFetch, GROK_TLS_USER_AGENT } from "./grokTlsClient.js";
+import { ASHNA_WEB } from "../config/ashnaWeb.js";
+import { ashnaCookie } from "../executors/ashna-web/protocol.js";
+import { probeVeniceWeb, VeniceWebError } from "./veniceWebAuth.js";
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36";
@@ -74,6 +77,29 @@ function geminiHttpsGet(url, headers) {
 }
 
 const PROBES = {
+  async "venice-web"(credential) {
+    try {
+      const { email } = await probeVeniceWeb(credential);
+      return OK(email);
+    } catch (error) {
+      if (!(error instanceof VeniceWebError)) return UNKNOWN("Could not connect to Venice");
+      return error.status === 401 ? REJECTED(error.message) : UNKNOWN(error.message);
+    }
+  },
+  async "ashna-web"(credential) {
+    let cookie;
+    try { cookie = ashnaCookie(credential); } catch (error) { return REJECTED(error.message); }
+    const res = await request(ASHNA_WEB.sessionUrl, {
+      headers: { Cookie: cookie, Accept: "application/json" },
+    });
+    if (!res.status) return UNKNOWN(res.error);
+    if (res.status === 401 || res.status === 403) return REJECTED("Ashna session cookie expired or invalid");
+    if (!res.ok) return UNKNOWN(`Ashna returned HTTP ${res.status}`);
+    let session;
+    try { session = JSON.parse(res.text); } catch { return UNKNOWN("Ashna returned invalid session JSON"); }
+    if (!session?.user) return REJECTED("Ashna session is not signed in");
+    return OK(session.user.email || "");
+  },
   async "deepseek-web"(credential) {
     let token = String(credential || "").trim();
     try {

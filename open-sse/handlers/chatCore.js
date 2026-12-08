@@ -410,6 +410,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       log,
       proxyOptions,
       providerOverrides,
+      onCredentialsRefreshed,
     });
     providerResponse = result.response;
     providerUrl = result.url;

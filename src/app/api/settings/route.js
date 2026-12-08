@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { resetComboRotation } from "open-sse/services/combo.js";
+import { resolveCustomPromptTarget } from "@/sse/services/customPrompt.js";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,33 @@ export async function PATCH(request) {
 
     // Strip protected secrets before any internal handling sets them
     for (const key of PROTECTED_SETTING_KEYS) delete body[key];
+
+    if (Object.prototype.hasOwnProperty.call(body, "customPromptsByModel")) {
+      const prompts = body.customPromptsByModel;
+      if (!prompts || typeof prompts !== "object" || Array.isArray(prompts)) {
+        return NextResponse.json({ error: "customPromptsByModel must be an object" }, { status: 400 });
+      }
+      const normalized = {};
+      for (const [target, config] of Object.entries(prompts)) {
+        if (target !== target.trim() ||
+            !config || typeof config !== "object" || Array.isArray(config) ||
+            typeof config.enabled !== "boolean" || typeof config.prompt !== "string") {
+          return NextResponse.json({
+            error: "Each prompt needs a provider/model key, enabled (boolean), and prompt (string)",
+          }, { status: 400 });
+        }
+        // The picker uses provider aliases and custom-node prefixes. Persist the
+        // resolved identity so all aliases for the same target share one prompt.
+        const resolved = await resolveCustomPromptTarget(target);
+        if (!resolved) return NextResponse.json({ error: "Invalid model prompt target" }, { status: 400 });
+        const key = resolved.resolved_model;
+        if (Object.prototype.hasOwnProperty.call(normalized, key)) {
+          return NextResponse.json({ error: `Duplicate model prompt: ${key}` }, { status: 400 });
+        }
+        normalized[key] = { enabled: config.enabled, prompt: config.prompt };
+      }
+      body.customPromptsByModel = normalized;
+    }
 
     // If updating password, hash it
     if (body.newPassword) {

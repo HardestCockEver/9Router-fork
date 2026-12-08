@@ -37,6 +37,8 @@
 
 import { matchPattern } from "./pricing.js";
 import { looksLikeVisionModel } from "./visionPatterns.js";
+import AWS_QUICK from "./registry/aws-quick.js";
+import { VENICE_WEB, VENICE_WEB_MODEL } from "../config/veniceWeb.js";
 
 /**
  * Safe floor — every resolved result is merged over this so consumers
@@ -263,6 +265,21 @@ export const PROVIDER_CAPABILITIES = {
     "mistral-large-latest": { vision: true, contextWindow: 1048576 },
     "mistral-large-4": { vision: true, contextWindow: 1048576 },
     "mistral-large-4-0": { vision: true, contextWindow: 1048576 },
+  },
+  "ashna-web": {
+    "claude-opus-5": {
+      vision: false, pdf: false, tools: true, reasoning: true,
+      thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1048576,
+    },
+  },
+  "aws-quick": Object.fromEntries(
+    AWS_QUICK.models.map(({ id }) => [id, {
+      vision: true, tools: true, reasoning: true, thinkingFormat: "openai",
+      contextWindow: 1000000, maxOutput: 64000,
+    }])
+  ),
+  [VENICE_WEB.id]: {
+    [VENICE_WEB_MODEL.id]: { vision: false, pdf: false, tools: true, reasoning: true, thinkingFormat: "openai" },
   },
   // NVIDIA NIM is OpenAI-compatible → rejects MiniMax/GLM native `thinking` field.
   // Force openai reasoning_effort format for its reasoning models. #issue

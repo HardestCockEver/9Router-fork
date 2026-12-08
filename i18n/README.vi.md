@@ -111,6 +111,23 @@ URL mặc định:
 - Bảng điều khiển Dashboard: `http://localhost:20128/dashboard`
 - API tương thích OpenAI: `http://localhost:20128/v1`
 
+### Custom system prompt riêng cho từng model
+
+Vào **Dashboard → Token Saver → Custom system prompt**, chọn **Browse models**
+hoặc nhập `provider/model`, thêm model, điền prompt rồi bấm **Save prompts**.
+Model được cấu hình sẽ dùng prompt riêng; model chưa cấu hình dùng thiết lập
+prompt chung nếu bật. Tắt prompt riêng của một model sẽ bỏ qua prompt chung cho
+model đó. Xóa nội dung rồi lưu, hoặc bấm **Remove prompt** rồi lưu, để model
+trở lại thiết lập prompt chung.
+
+System instruction có sẵn trong request vẫn được giữ. Với combo, cấu hình prompt
+riêng cho từng model thành viên: chọn model nào thì dùng prompt của model đó.
+Khi chuyển provider, prompt của lần thử trước không bị cộng dồn sang lần tiếp theo.
+API `PATCH /api/settings`
+nhận `customPromptsByModel` theo dạng
+`{ "provider/model": { "enabled": true, "prompt": "Nội dung prompt" } }`.
+Trường này thay thế toàn bộ danh sách prompt riêng; gửi `{}` để xóa tất cả.
+
 ---
 
 
@@ -229,6 +246,16 @@ URL mặc định:
     </tr>
   </table>
 </div>
+
+**Amazon Quick:** Vào Providers → Amazon Quick → Connect để lấy link OAuth.
+Nếu trình duyệt không mở được trang callback localhost, dán toàn bộ URL trên
+thanh địa chỉ vào hộp đăng nhập; sau bước nhận diện tài khoản sẽ có link thứ
+hai. Có thể chọn **Use an existing Quick login** để nhập phiên đã lưu trên máy.
+Bốn ID `aws-quick/*` là chế độ `fast`, `balanced`, `smart`, `advanced`; máy chủ
+Quick tự chọn model thật. Tích hợp này dùng giao thức nội bộ qua
+[magpie-aws-quick](https://github.com/httpdone/magpie-aws-quick), có thể vi phạm
+điều khoản AWS và khiến tài khoản bị hạn chế.
+Console Log sẽ hiện `resolved_model_id` của model Quick đã dùng sau mỗi lượt.
 
 ### 🆓 Các nhà cung cấp Miễn phí
 

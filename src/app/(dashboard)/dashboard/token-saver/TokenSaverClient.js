@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Card, Button, Input, Modal, Toggle, ConfirmModal } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
+import CustomPromptSettings from "./CustomPromptSettings";
 import {
   WENYAN_LOCALES,
   CAVEMAN_LEVELS,
@@ -370,7 +371,6 @@ export default function TokenSaverClient() {
     setReaAllowEnabled(value);
     patchSetting({ reaAllowEnabled: value });
   };
-
   const refreshPxpipeStatus = useCallback(async () => {
     setPxpipeStatus((s) => ({ ...s, loading: true }));
     try {
@@ -816,6 +816,7 @@ export default function TokenSaverClient() {
             onChange={() => handleReaAllowEnabled(!reaAllowEnabled)}
           />
         </div>
+        <CustomPromptSettings />
         {/* PXPIPE hidden from UI — experimental, not exposed to users yet */}
         {false && (
         <div className="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">

@@ -63,4 +63,28 @@ describe("standalone build assets", () => {
     expect(() => readFileSync(join(projectRoot, ".next-cli-build", "standalone", ".next-cli-build", "static", "chunks", "app.js")))
       .toThrow();
   });
+
+  it("includes the MITM subprocess dependencies and native identity helper", () => {
+    const projectRoot = createBuildFixture(".next");
+    mkdirSync(join(projectRoot, "src", "mitm", "handlers"), { recursive: true });
+    mkdirSync(join(projectRoot, "src", "shared", "constants"), { recursive: true });
+    mkdirSync(join(projectRoot, "node_modules", "node-forge"), { recursive: true });
+    writeFileSync(join(projectRoot, "src", "mitm", "server.js"), "MITM entry");
+    writeFileSync(join(projectRoot, "src", "mitm", "antigravityIdeVersion.js"), "native identity helper");
+    writeFileSync(join(projectRoot, "src", "mitm", "handlers", "antigravity.js"), "MITM handler");
+    writeFileSync(join(projectRoot, "src", "shared", "constants", "mitmToolHosts.js"), "shared hosts");
+    writeFileSync(join(projectRoot, "node_modules", "node-forge", "index.js"), "certificate dependency");
+
+    copyStandaloneAssets({ projectRoot, distDir: ".next" });
+
+    const packagedSrc = join(projectRoot, ".next", "standalone", "src");
+    expect(readFileSync(join(packagedSrc, "mitm", "antigravityIdeVersion.js"), "utf8"))
+      .toBe("native identity helper");
+    expect(readFileSync(join(packagedSrc, "mitm", "handlers", "antigravity.js"), "utf8"))
+      .toBe("MITM handler");
+    expect(readFileSync(join(packagedSrc, "shared", "constants", "mitmToolHosts.js"), "utf8"))
+      .toBe("shared hosts");
+    expect(readFileSync(join(projectRoot, ".next", "standalone", "node_modules", "node-forge", "index.js"), "utf8"))
+      .toBe("certificate dependency");
+  });
 });

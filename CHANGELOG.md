@@ -1,3 +1,10 @@
+# v0.1.0 (custom fork, 2026-11-23)
+
+- Synced with upstream 9router v0.5.123 and adopted its current Antigravity implementation.
+- Added Amazon Quick browser OAuth, local-session import, and four Quick agent modes through `magpie-aws-quick`.
+- Log the concrete model Quick served for each turn in Console Log; suppress the update notice until upstream publishes beyond v0.5.123.
+- Kept the existing Ashna Web and per-model custom prompt changes; model prompts override the upstream global prompt.
+
 # v0.5.123 (2026-11-22)
 
 ## Features

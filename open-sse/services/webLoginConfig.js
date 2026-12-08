@@ -8,6 +8,14 @@
 /** @typedef {{ type: "cookie" | "localStorage", name: string }} TokenSource */
 
 export const WEB_LOGIN_CONFIGS = {
+  "ashna-web": {
+    loginUrl: "https://app.ashna.ai/",
+    cookieDomain: ".ashna.ai",
+    tokenSources: [
+      { type: "cookie", name: "ashna-web" },
+      { type: "cookie", name: "authjs.csrf-token", optional: true },
+    ],
+  },
   "grok-web": {
     loginUrl: "https://grok.com/",
     cookieDomain: ".grok.com",
