@@ -56,11 +56,10 @@ export default function Pagination({
           <div className="flex items-center gap-2">
             <span className="text-sm text-text-muted">Rows:</span>
             <select
-              aria-label="Rows per page"
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
               className={cn(
-                "h-9 px-3 rounded-full lg-inset",
+                "h-9 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
                 "text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20",
                 "cursor-pointer"
               )}
@@ -80,12 +79,11 @@ export default function Pagination({
             <Button
               variant="outline"
               size="sm"
-              aria-label="Previous page"
               onClick={() => onPageChange(currentPage - 1)}
               disabled={currentPage === 1}
               className="w-9 px-0"
             >
-              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">chevron_left</span>
+              <span className="material-symbols-outlined text-[18px]">chevron_left</span>
             </Button>
 
             {pageNumbers[0] > 1 && (
@@ -109,7 +107,6 @@ export default function Pagination({
                 key={page}
                 variant={currentPage === page ? "primary" : "ghost"}
                 size="sm"
-                aria-current={currentPage === page ? "page" : undefined}
                 onClick={() => onPageChange(page)}
                 className={cn(
                   "w-9 px-0",
@@ -139,7 +136,6 @@ export default function Pagination({
             <Button
               variant="outline"
               size="sm"
-              aria-label="Next page"
               onClick={() => onPageChange(currentPage + 1)}
               disabled={currentPage === totalPages}
               className="w-9 px-0"

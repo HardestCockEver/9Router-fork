@@ -18,20 +18,15 @@ export default function Select({
   ...props
 }) {
   const generatedId = useId();
-  const { id: providedId, ...selectProps } = props;
-  const selectId = providedId || generatedId;
-  const errorId = `${selectId}-error`;
-  const hintId = `${selectId}-hint`;
-  const describedBy = [
-    error ? errorId : null,
-    hint && !error ? hintId : null,
-    selectProps["aria-describedby"],
-  ].filter(Boolean).join(" ") || undefined;
-
+  const { id = generatedId, ...selectProps } = props;
+  const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
+  const describedBy = [error ? errorId : null, hint && !error ? hintId : null, selectProps["aria-describedby"]]
+    .filter(Boolean).join(" ") || undefined;
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {label && (
-        <label htmlFor={selectId} className="text-sm font-medium text-text-main">
+        <label htmlFor={id} className="text-sm font-medium text-text-main">
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
@@ -39,20 +34,18 @@ export default function Select({
       <div className="relative">
         <select
           {...selectProps}
-          id={selectId}
+          id={id}
           value={value}
           onChange={onChange}
           disabled={disabled}
           required={required}
-          aria-required={required || undefined}
-          aria-invalid={error ? true : undefined}
+          aria-invalid={error ? true : selectProps["aria-invalid"]}
           aria-describedby={describedBy}
-          aria-errormessage={error ? errorId : undefined}
           className={cn(
-            "w-full py-2.5 px-3.5 pr-10 text-sm text-text-main",
-            "lg-inset rounded-[14px] appearance-none",
-            "focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500/40 focus:bg-white/55 dark:focus:bg-white/8",
-            "transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
+            "w-full py-2.5 px-3 pr-10 text-sm text-text-main",
+            "bg-surface-2 border border-transparent rounded-[10px] appearance-none",
+            "focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40",
+            "transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed",
             "text-[16px] sm:text-sm",
             error && "ring-1 ring-red-500 focus:ring-2 focus:ring-red-500/40 border-red-500/40",
             selectClassName
@@ -67,10 +60,13 @@ export default function Select({
             </option>
           ))}
         </select>
+        <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-text-muted">
+          <span className="material-symbols-outlined text-[20px]">expand_more</span>
+        </div>
       </div>
       {error && (
         <p id={errorId} role="alert" className="text-xs text-red-500 flex items-center gap-1">
-          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">error</span>
+          <span className="material-symbols-outlined text-[14px]">error</span>
           {error}
         </p>
       )}

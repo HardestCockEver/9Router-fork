@@ -1,6 +1,7 @@
 # Upstream sync: v0.6.1 (2026-12-12)
 
 - Updated to upstream v0.6.1 while keeping the fork's providers, Knua integration, per-model prompts and REA Allow scope.
+- Restored the v0.5.131 dashboard styling while keeping the v0.6.1 features and controls.
 
 # Upstream sync: v0.5.131 (2026-12-10)
 

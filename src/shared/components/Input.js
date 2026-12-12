@@ -61,15 +61,13 @@ export default function Input({
           onChange={onChange}
           disabled={disabled}
           required={required}
-          aria-required={required || undefined}
-          aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          aria-errormessage={error ? errorId : undefined}
+          aria-invalid={error ? true : inputProps["aria-invalid"]}
           className={cn(
-            "w-full py-2.5 px-3.5 text-sm text-text-main rounded-[14px] lg-inset",
-            "placeholder-text-muted/70",
-            "focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500/40 focus:bg-white/55 dark:focus:bg-white/8",
-            "transition-all duration-200 ease-out disabled:opacity-50 disabled:cursor-not-allowed",
+            "w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px]",
+            "border border-transparent placeholder-text-muted/70",
+            "focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40",
+            "transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed",
             // iOS zoom fix
             "text-[16px] sm:text-sm",
             icon && "pl-10",
@@ -95,7 +93,7 @@ export default function Input({
       </div>
       {error && (
         <p id={errorId} role="alert" className="text-xs text-red-500 flex items-center gap-1">
-          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">error</span>
+          <span className="material-symbols-outlined text-[14px]">error</span>
           {error}
         </p>
       )}

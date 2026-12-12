@@ -21,7 +21,8 @@ export default function SegmentedControl({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex items-center p-1 rounded-full overflow-x-auto lg-inset",
+        "inline-flex items-center p-1 rounded-[10px] overflow-x-auto",
+        "bg-surface-2",
         className
       )}
     >
@@ -32,10 +33,10 @@ export default function SegmentedControl({
           onClick={() => onChange(option.value)}
           aria-pressed={value === option.value}
           className={cn(
-            "lg-btn shrink-0 px-4 rounded-full font-medium transition-all duration-300 [transition-timing-function:var(--lg-ease-spring)]",
+            "shrink-0 px-4 rounded-[8px] font-medium transition-all",
             sizes[size],
             value === option.value
-              ? "lg-segment-active bg-white/90 text-text-main dark:bg-white/12"
+              ? "bg-surface text-text-main shadow-sm"
               : "text-text-muted hover:text-text-main"
           )}
         >
