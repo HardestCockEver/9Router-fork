@@ -281,6 +281,12 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestedModel: requestedModel || model });
 
+    if (credentials?.modelUnavailable) {
+      return errorResponse(HTTP_STATUS.NOT_FOUND,
+        `Model '${model}' is not available on the connected Codex (ChatGPT OAuth) accounts.`,
+        { "x-should-retry": "false" });
+    }
+
     // All accounts unavailable
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {

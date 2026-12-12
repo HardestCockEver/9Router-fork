@@ -160,3 +160,48 @@ describe("Codex usage lock recovery", () => {
     }));
   });
 });
+
+describe("Codex ChatGPT model access", () => {
+  const astra = "gpt-6.3-astra";
+  const noAccess = () => lockedConnection({
+    errorCode: 400,
+    lastError: `[400]: {"detail":"The '${astra}' model is not supported when using Codex with a ChatGPT account."}`,
+    [`modelLock_${astra}`]: LOCK_UNTIL,
+  });
+
+  it("reports an unavailable model if every eligible connection was denied", async () => {
+    mocks.getProviderConnections.mockResolvedValue([
+      noAccess(),
+      { ...noAccess(), id: "codex-2" },
+      { id: "codex-opted-out", providerSpecificData: { enabledModels: [MODEL] } },
+    ]);
+    const { getProviderCredentials } = await import("@/sse/services/auth.js");
+
+    await expect(getProviderCredentials("codex", null, astra)).resolves.toEqual({ modelUnavailable: true });
+    expect(mocks.getCodexUsage).not.toHaveBeenCalled();
+  });
+
+  it("keeps another eligible account in rotation", async () => {
+    mocks.getProviderConnections.mockResolvedValue([noAccess(), { id: "codex-2" }]);
+    const { getProviderCredentials } = await import("@/sse/services/auth.js");
+
+    await expect(getProviderCredentials("codex", null, astra)).resolves.toMatchObject({
+      connectionId: "codex-2",
+      availableAccountCount: 1,
+    });
+  });
+
+  it("keeps the retry signal when another eligible account is rate limited", async () => {
+    mocks.getProviderConnections.mockResolvedValue([
+      noAccess(),
+      lockedConnection({ id: "codex-2", [`modelLock_${astra}`]: LOCK_UNTIL }),
+    ]);
+    mocks.getCodexUsage.mockResolvedValue({ limitReached: true });
+    const { getProviderCredentials } = await import("@/sse/services/auth.js");
+
+    await expect(getProviderCredentials("codex", null, astra)).resolves.toMatchObject({
+      allRateLimited: true,
+      retryAfter: LOCK_UNTIL,
+    });
+  });
+});
