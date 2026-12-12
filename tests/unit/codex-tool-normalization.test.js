@@ -309,6 +309,7 @@ describe("CodexExecutor tool normalization", () => {
   it.each([
     { model: "gpt-6.2-sol", lite: true },
     { model: "gpt-6.2-astra", lite: false },
+    { model: "gpt-6.3-astra", lite: false },
   ])("sanitizes unsupported schema constraints in serialized outbound tools for $model", ({ model, lite }) => {
     const executor = new CodexExecutor();
     const patterns = {
