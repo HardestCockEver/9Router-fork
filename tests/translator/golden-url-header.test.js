@@ -23,18 +23,28 @@ const SPECIALIZED = new Set([
   "xiaomi-tokenplan", "mimo-free",
 ]);
 
-// Per-process / per-request values: kimi's random device name, minimax's session UUID.
-const VOLATILE_HEADERS = new Set(["x-msh-device-name", "x-mavis-session-id"]);
+// Request identifiers and values tied to the test machine change between runs.
+const VOLATILE_HEADERS = new Set([
+  "x-msh-device-name", "x-msh-device-model", "x-mavis-session-id", "x-mavis-timezone-offset",
+  "x-conversation-id", "x-conversation-message-id", "x-conversation-request-id", "x-request-id",
+  "x-platform", "x-platform-version",
+]);
+const ROUTER_VERSION_HEADERS = new Set(["x-client-version", "x-core-version", "x-msh-version"]);
 
 // Sanitize headers: strip tokens + dynamic time fields (kimi X-Msh-Device-Id) so snapshots stay stable.
 function sanitize(headers) {
   const out = {};
   for (const [k, v] of Object.entries(headers)) {
     if (VOLATILE_HEADERS.has(k.toLowerCase())) { out[k] = "<VOLATILE>"; continue; }
+    if (ROUTER_VERSION_HEADERS.has(k.toLowerCase()) && /^\d+\.\d+\.\d+/.test(v)) {
+      out[k] = "<ROUTER_VERSION>";
+      continue;
+    }
     out[k] = typeof v === "string"
       ? v.replace(/Bearer .+/, "Bearer <TOK>")
           .replace(/sk-test-APIKEY|tok-test-ACCESS/g, "<CRED>")
           .replace(/kimi-\d{10,}/g, "kimi-<TS>")
+          .replace(/^9Router\/\d+\.\d+\.\d+/, "9Router/<ROUTER_VERSION>")
       : v;
   }
   return out;
