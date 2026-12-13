@@ -371,6 +371,7 @@ export const PROVIDER_CAPABILITIES = {
   },
   "codex": {
     "gpt-6.3-astra":             { ...CODEX_GPT_56_DEFAULT_CAPS, audioInput: true, thinkingCanDisable: false },
+    "gpt-6.3-astra[1m]":         { ...CODEX_EXTENDED_CAPS, audioInput: true, thinkingCanDisable: false },
     "gpt-6-astra":               { vision: true, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 272000, maxOutput: 128000 },
     "gpt-6-sol":                 { vision: true, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 272000, maxOutput: 128000 },
     // Without its own entry gpt-6.1-sol fell through to *gpt-6* (1.05M), overstating
