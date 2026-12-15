@@ -27,6 +27,10 @@ export function injectCustomPrompt(body, format, text) {
   if (format === FORMATS.OPENAI_RESPONSES && typeof body?.input === "string" && body.instructions == null) {
     try { body.instructions = ""; } catch { return false; }
   }
-  injectSystemPrompt(body, format, text);
+  if (format === FORMATS.COMMANDCODE && body?.params) {
+    injectSystemPrompt(body.params, FORMATS.CLAUDE, text);
+  } else {
+    injectSystemPrompt(body, format, text);
+  }
   return true;
 }

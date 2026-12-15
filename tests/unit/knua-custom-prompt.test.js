@@ -10,7 +10,7 @@ const token = "synthetic-prompt-management-token";
 const inferenceToken = "synthetic-existing-inference-key";
 const digest = createHash("sha256").update(token).digest("hex");
 const endpoint = "/api/integrations/knua/custom-prompt";
-let tempDir, repo, route, adapter, guard;
+let tempDir, repo, route, dashboardRoute, adapter, guard;
 
 const request = (url, options = {}) => new NextRequest(`http://router.example${url}`, {
   ...options,
@@ -26,6 +26,7 @@ beforeAll(async () => {
   vi.resetModules();
   repo = await import("@/lib/db/repos/settingsRepo.js");
   route = await import("@/app/api/integrations/knua/custom-prompt/route.js");
+  dashboardRoute = await import("@/app/api/settings/model-prompt/route.js");
   guard = (await import("@/dashboardGuard.js")).proxy;
   adapter = await (await import("@/lib/db/driver.js")).getAdapter();
   await (await import("@/lib/db/repos/combosRepo.js")).createCombo({ name: "SharedModel", models: ["openai/model-a", "codex/model-a"] });
@@ -130,6 +131,54 @@ describe("Knua single-model prompt API", () => {
   ])("rejects invalid input without changing settings: %j", async (body) => {
     const before = await repo.exportSettings();
     expect((await patch(body)).status).toBe(400);
+    expect(await repo.exportSettings()).toEqual(before);
+  });
+});
+
+describe("Dashboard single-model prompt API", () => {
+  const dashboardEndpoint = "/api/settings/model-prompt";
+  const saveDashboard = (body) => dashboardRoute.PATCH(request(dashboardEndpoint, {
+    method: "PATCH", body: JSON.stringify(body),
+  }));
+
+  it("shares the Knua configuration and merges only the selected model", async () => {
+    await patch({ model: "cx/model-a", enabled: true, prompt: "KNUA A" });
+    // A dashboard page opened before Knua added model A must not replace the map.
+    const response = await saveDashboard({ model: "cx/model-b", enabled: true, prompt: "DASHBOARD B" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ resolved_model: "codex/model-b", prompt: "DASHBOARD B" });
+    expect((await (await read("cx/model-a")).json()).prompt).toBe("KNUA A");
+    expect((await (await read("cx/model-b")).json()).prompt).toBe("DASHBOARD B");
+    expect((await repo.getSettings()).customPrompt).toBe("GLOBAL");
+    const loaded = await dashboardRoute.GET(request(dashboardEndpoint + "?model=cx%2Fmodel-b"));
+    expect((await loaded.json()).prompt).toBe("DASHBOARD B");
+  });
+
+  it("preserves long Unicode text, disables without erasing, and clears only that model", async () => {
+    const prompt = "  Tiếng Việt 😀 日本語\n".repeat(60000);
+    expect(Buffer.byteLength(prompt)).toBeGreaterThan(1_000_000);
+    const response = await saveDashboard({ model: "cx/long", enabled: false, prompt });
+    expect(response.status).toBe(200);
+    expect((await response.json()).prompt).toBe(prompt);
+    expect(await (await read("cx/long")).json()).toMatchObject({ enabled: false, prompt });
+    expect((await saveDashboard({ model: "cx/long", enabled: false, prompt: "" })).status).toBe(200);
+    expect((await repo.getSettings()).customPromptsByModel).not.toHaveProperty("codex/long");
+    expect((await repo.getSettings()).customPromptsByModel["openai/other-model"].prompt).toBe("OTHER MODEL");
+  });
+
+  it("requires dashboard authentication instead of an inference or Knua key", async () => {
+    for (const authorization of ["", `Bearer ${token}`, `Bearer ${inferenceToken}`]) {
+      const result = await guard(request(dashboardEndpoint + "?model=cx%2Fmodel-a", { headers: { Authorization: authorization } }));
+      expect(result.status).toBe(401);
+    }
+  });
+
+  it("rejects invalid input without changing existing prompts", async () => {
+    const before = await repo.exportSettings();
+    for (const model of ["combo-name", "cx/"]) {
+      expect((await saveDashboard({ model, enabled: true, prompt: "unchanged" })).status).toBe(400);
+    }
+    expect((await saveDashboard({ model: "cx/model", enabled: "true", prompt: "unchanged" })).status).toBe(400);
     expect(await repo.exportSettings()).toEqual(before);
   });
 });

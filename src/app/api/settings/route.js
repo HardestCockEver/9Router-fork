@@ -39,6 +39,10 @@ export async function GET() {
 export async function PATCH(request) {
   try {
     const body = await request.json();
+    if ((body.customPromptEnabled !== undefined && typeof body.customPromptEnabled !== "boolean") ||
+        (body.customPrompt !== undefined && typeof body.customPrompt !== "string")) {
+      return NextResponse.json({ error: "Invalid custom prompt settings" }, { status: 400 });
+    }
 
     // Strip protected secrets before any internal handling sets them
     for (const key of PROTECTED_SETTING_KEYS) delete body[key];

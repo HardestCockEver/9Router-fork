@@ -1,21 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSettings, setModelCustomPrompt } from "@/lib/db/repos/settingsRepo.js";
 import { authenticateKnuaCustomPrompt } from "@/lib/auth/knuaCustomPrompt.js";
-import { resolveCustomPromptTarget } from "@/sse/services/customPrompt.js";
+import { modelCustomPromptResult as result, resolveCustomPromptTarget } from "@/sse/services/customPrompt.js";
 
 export const dynamic = "force-dynamic";
 
 function json(body, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-function result(settings, target) {
-  const entry = settings.customPromptsByModel?.[target.resolved_model];
-  return {
-    ...target,
-    enabled: entry?.enabled === true,
-    prompt: typeof entry?.prompt === "string" ? entry.prompt : "",
-  };
 }
 
 export async function GET(request) {
