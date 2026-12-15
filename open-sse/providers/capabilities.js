@@ -293,6 +293,9 @@ export const PROVIDER_CAPABILITIES = {
   // NVIDIA NIM is OpenAI-compatible → rejects MiniMax/GLM native `thinking` field.
   // Force openai reasoning_effort format for its reasoning models. #issue
   "nvidia": {
+    // NIM's Qwen4 schema exposes only chat_template_kwargs.enable_thinking.
+    // Top-level Qwen thinking fields are rejected with a misleading 422.
+    "qwen/qwen4-35b-a3b": { tools: true, vision: true, reasoning: true, thinkingFormat: "qwen-template", contextWindow: 1048576 },
     "nvidia/nemotron-3.5-bolt-e4b": { tools: true, contextWindow: 128000, maxOutput: 8192 },
     "nvidia/nemotron-3.5-lightning-30b-a3b": { tools: false, reasoning: true, thinkingFormat: "openai", contextWindow: 128000, maxOutput: 8192 },
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": { tools: false, reasoning: true, thinkingFormat: "openai", contextWindow: 128000, maxOutput: 8192 },

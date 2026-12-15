@@ -38,7 +38,7 @@ export function parseSuffix(model) {
   const cleanModel = m[1].trim();
   const raw = m[2].trim().toLowerCase();
   if (raw === "none" || raw === "off") return { cleanModel, override: { mode: "none" } };
-  if (raw === "auto") return { cleanModel, override: { mode: "auto" } };
+  if (raw === "auto" || raw === "thinking" || raw === "on") return { cleanModel, override: { mode: "auto" } };
   if (raw === "ultra") return { cleanModel, override: { mode: "level", level: raw } };
   if (/^\d+$/.test(raw)) return { cleanModel, override: { mode: "budget", budget: Number(raw) } };
   if (LEVEL_TO_BUDGET[raw] !== undefined) return { cleanModel, override: { mode: "level", level: raw } };
@@ -92,6 +92,9 @@ export function extractThinking(body) {
   }
 
   // Qwen shape
+  if (typeof body.chat_template_kwargs?.enable_thinking === "boolean") {
+    return { mode: body.chat_template_kwargs.enable_thinking ? "auto" : "none" };
+  }
   if (body.enable_thinking === false) return { mode: "none" };
   if (body.enable_thinking === true) {
     const tb = Number(body.thinking_budget);
@@ -263,6 +266,11 @@ function stripAll(body) {
   delete body.thinkingConfig;
   delete body.enable_thinking;
   delete body.thinking_budget;
+  if (body.chat_template_kwargs && Object.hasOwn(body.chat_template_kwargs, "enable_thinking")) {
+    const { enable_thinking, ...rest } = body.chat_template_kwargs;
+    if (Object.keys(rest).length) body.chat_template_kwargs = rest;
+    else delete body.chat_template_kwargs;
+  }
   delete body.output_config;
   if (body.generationConfig) delete body.generationConfig.thinkingConfig;
   if (body.request?.generationConfig) delete body.request.generationConfig.thinkingConfig;
@@ -358,6 +366,14 @@ function applyFormat(fmt, body, cfg, caps, supportedLevels, display, model = "",
           : (zaiLvl === "high" || zaiLvl === "medium") ? "high"
           : "max";
       }
+      break;
+    }
+    case "qwen-template": {
+      // This endpoint offers on/off thinking rather than effort or token budgets.
+      body.chat_template_kwargs = {
+        ...body.chat_template_kwargs,
+        enable_thinking: !(none && canDisable),
+      };
       break;
     }
     case "qwen": {

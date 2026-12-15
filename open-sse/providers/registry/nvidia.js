@@ -26,6 +26,7 @@ export default {
     },
   },
   models: [
+    { id: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B" },
     { id: "nvidia/nemotron-3.5-lightning-30b-a3b", name: "Nemotron 3.5 Lightning" },
     { id: "nvidia/nemotron-3.5-bolt-e4b", name: "Nemotron 3.5 Bolt" },
     { id: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", name: "Nemotron 3 Nano Omni" },

@@ -25,6 +25,7 @@ const FORMAT_LEVELS = {
   "gemini-budget": L.base,
   zai: L.onOff,
   qwen: L.base,
+  "qwen-template": L.onOff,
   kimi: L.levelMax,
   deepseek: L.hiMax,
   commandcode: ["none", "low", "medium", "high", "xhigh", "max"],
