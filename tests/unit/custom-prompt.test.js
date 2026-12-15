@@ -113,6 +113,18 @@ describe("injectCustomPrompt", () => {
     expect(body.instructions).toBe(`hello${SEP}MY PROMPT`);
   });
 
+  it("uses the wrapped CommandCode system without changing tool history", () => {
+    const messages = [{ role: ROLE.USER, content: [
+      { type: "tool_result", tool_use_id: "call-1", content: "previous result" },
+    ] }];
+    const body = { params: { system: "client instruction", messages } };
+    injectCustomPrompt(body, FORMATS.COMMANDCODE, "MY PROMPT");
+    injectCustomPrompt(body, FORMATS.COMMANDCODE, "MY PROMPT");
+    expect(body.params.system).toBe(`client instruction${SEP}MY PROMPT`);
+    expect(body.params.messages).toBe(messages);
+    expect(body).not.toHaveProperty("system");
+  });
+
   it("adds instructions to native Responses string input without changing the input", () => {
     const body = { input: "hello" };
     expect(injectCustomPrompt(body, FORMATS.OPENAI_RESPONSES, "MY PROMPT")).toBe(true);
