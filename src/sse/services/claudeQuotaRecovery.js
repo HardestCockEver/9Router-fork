@@ -110,7 +110,7 @@ async function probeConnection(conn, model) {
  * @param {string|null} model - requested model
  * @returns {Promise<boolean>} true when at least one connection was unlocked
  */
-export async function recoverClaudeRateLimitLocks(providerId, model) {
+export async function recoverClaudeRateLimitLocks(providerId, model, allowedAccounts = null) {
   if (providerId !== "claude") return false;
 
   try {
@@ -121,6 +121,7 @@ export async function recoverClaudeRateLimitLocks(providerId, model) {
     }
 
     const locked = connections.filter((conn) =>
+      (!allowedAccounts || allowedAccounts.has(conn.id)) &&
       conn.authType === "oauth" && isModelLockActive(conn, model) && Number(conn.errorCode) === 429
     );
     if (locked.length === 0) return false;

@@ -25,6 +25,7 @@ import BulkImportCodexModal from "./BulkImportCodexModal";
 import BulkImportGrokCliModal from "./BulkImportGrokCliModal";
 import CustomConfigCard from "./CustomConfigCard";
 import AutoPingScheduleModal from "./AutoPingScheduleModal";
+import AccountPoolsCard from "./AccountPoolsCard";
 import WebLoginButton, { WEB_LOGIN_PROVIDERS } from "../components/WebLoginButton.js";
 import MinimaxLeaseButton from "../components/MinimaxLeaseButton.js";
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
@@ -1566,6 +1567,9 @@ export default function ProviderDetailPage() {
           </div>
         </Card>
       )}
+
+      {!isFreeNoAuth && <AccountPoolsCard key={providerId} provider={providerId}
+        alias={providerNode?.prefix || getProviderAlias(providerId) || providerId} connections={connections} />}
 
       {/* Connections */}
       {isFreeNoAuth ? (

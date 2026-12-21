@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
+import { splitAccountPoolModel } from "open-sse/services/accountPoolModels.js";
 import { ALIAS_TO_ID } from "@/shared/constants/providers";
 
 // Module cache: one /api/models fetch shared by every useModelCaps instance.
@@ -50,7 +51,9 @@ export function resolveCaps(byFull, byId, key) {
   if (byId[bare]) return byId[bare];
   const alias = key.includes("/") ? key.slice(0, key.indexOf("/")) : null;
   const provider = alias ? (ALIAS_TO_ID[alias] || alias) : null;
-  const c = getCapabilitiesForModel(provider, bare);
+  const { model, accountPool } = splitAccountPoolModel(provider, bare);
+  if (accountPool && byFull[`${alias}/${model}`]) return byFull[`${alias}/${model}`];
+  const c = getCapabilitiesForModel(provider, model);
   return {
     vision: c.vision,
     search: c.search,

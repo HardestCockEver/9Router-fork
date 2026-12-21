@@ -55,8 +55,8 @@ export async function resolveSmartChoice({
       return null;
     }
 
-    const { provider, model } = modelInfo;
-    const credentials = await getProviderCredentials(provider, new Set(), model);
+    const { provider, model, accountPool } = modelInfo;
+    const credentials = await getProviderCredentials(provider, new Set(), model, accountPool ? { accountPool } : undefined);
     if (!credentials || credentials.allRateLimited) {
       log?.warn?.("COMBO", `smart-router: no credentials available for router provider "${provider}"`);
       return null;

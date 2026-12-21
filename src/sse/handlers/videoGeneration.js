@@ -94,7 +94,7 @@ async function resolveVideoProvider(parsedBody) {
     }
     return { error: errorResponse(HTTP_STATUS.BAD_REQUEST, `Provider '${modelInfo.provider}' does not support video generation`) };
   }
-  return { provider: modelInfo.provider, model: modelInfo.model };
+  return modelInfo;
 }
 
 function withConnectionHeader(response, connectionId) {
@@ -118,12 +118,12 @@ export async function handleVideoCreate(request, action) {
 
   const resolved = await resolveVideoProvider(bodyInfo.parsed);
   if (resolved.error) return resolved.error;
-  const { provider, model } = resolved;
+  const { provider, model, accountPool } = resolved;
 
   // Per-key access control: the routed provider/model must be listed. A body
   // we cannot read a model from (multipart) is denied for restricted keys.
   const keyAccessDenied = await enforceKeyAccessResolved(
-    await getKeyAccessContext(request), bodyInfo.parsed?.model ? String(bodyInfo.parsed.model) : "", provider, model
+    await getKeyAccessContext(request), bodyInfo.parsed?.model ? String(bodyInfo.parsed.model) : "", provider, model, accountPool
   );
   if (keyAccessDenied) return keyAccessDenied;
 
@@ -139,6 +139,7 @@ export async function handleVideoCreate(request, action) {
 
   // noAuth providers — executor-driven generation, no credential needed
   if (NO_AUTH_VIDEO_PROVIDERS.has(provider)) {
+    if (accountPool) return errorResponse(HTTP_STATUS.NOT_FOUND, "Account pools require a connected account");
     const result = await handleVideoProxyCore({
       provider,
       action,
@@ -158,7 +159,7 @@ export async function handleVideoCreate(request, action) {
   let lastStatus = null;
 
   while (true) {
-    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { preferredConnectionId });
+    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { preferredConnectionId, accountPool });
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {

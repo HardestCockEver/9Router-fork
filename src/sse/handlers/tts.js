@@ -74,11 +74,12 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, st
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
 
-  const { provider, model } = modelInfo;
+  const { provider, model, accountPool } = modelInfo;
   log.info("ROUTING", `Provider: ${provider}, Voice: ${model}`);
 
   // noAuth providers — no credential needed
   if (!CREDENTIALED_PROVIDERS.has(provider)) {
+    if (accountPool) return errorResponse(HTTP_STATUS.NOT_FOUND, "Account pools require a connected account");
     const result = await handleTtsCore({ provider, model, input: body.input, responseFormat, language, style });
     if (result.success) return result.response;
     return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "TTS failed");
@@ -91,8 +92,8 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, st
 
   while (true) {
     const credentials = provider === "xai"
-      ? await getProviderCredentials(provider, excludeConnectionIds, model, { authType: "apikey" })
-      : await getProviderCredentials(provider, excludeConnectionIds, model);
+      ? await getProviderCredentials(provider, excludeConnectionIds, model, { authType: "apikey", accountPool })
+      : await getProviderCredentials(provider, excludeConnectionIds, model, accountPool ? { accountPool } : undefined);
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {
@@ -101,7 +102,7 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, st
         return unavailableResponse(status, `[${provider}/${model}] ${msg}`, credentials.retryAfter, credentials.retryAfterHuman);
       }
       if (excludeConnectionIds.size === 0) {
-        if (provider === "ollama-local") {
+        if (!accountPool && provider === "ollama-local") {
           const result = await handleTtsCore({ provider, model, input: body.input, credentials: null, responseFormat, language, style });
           if (result.success) return result.response;
           return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "TTS failed");

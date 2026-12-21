@@ -41,7 +41,7 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 
 const lower = (s) => String(s).toLowerCase();
-const canonicalModel = (provider, model) => lower(`${provider}/${model}`);
+const canonicalModel = (provider, model, accountPool) => lower(`${provider}/${model}${accountPool ? `~${accountPool}` : ""}`);
 
 /**
  * The client key, read from the same places and in the same order as the
@@ -134,7 +134,7 @@ async function getAllowSets(ctx) {
       continue;
     }
     const info = await getModelInfo(entry);
-    if (info?.provider && info.model) models.add(canonicalModel(info.provider, info.model));
+    if (info?.provider && info.model) models.add(canonicalModel(info.provider, info.model, info.accountPool));
     if (!entry.includes("/")) providers.add(lower(resolveProviderId(entry)));
   }
   ctx._sets = { combos, models, providers };
@@ -146,7 +146,7 @@ async function isModelStringAllowed(ctx, requested) {
   const info = await getModelInfo(requested);
   // provider null ⇔ an existing combo with no members (routes nowhere).
   if (!info?.provider) return sets.combos.has(lower(requested));
-  return sets.models.has(canonicalModel(info.provider, info.model));
+  return sets.models.has(canonicalModel(info.provider, info.model, info.accountPool));
 }
 
 export function keyAccessDeniedResponse(ctx, requested) {
@@ -181,14 +181,14 @@ export async function enforceKeyAccess(ctx, requested) {
  * (e.g. a multipart video body we do not parse) is denied for restricted keys:
  * an unverifiable target is not an allowed one.
  */
-export async function enforceKeyAccessResolved(ctx, requested, provider, model) {
+export async function enforceKeyAccessResolved(ctx, requested, provider, model, accountPool) {
   if (!ctx) return null;
   if (ctx.denied) return ctx.denied;
   if (!ctx.restricted) return null;
   const label = requested || (provider ? `${provider}/${model ?? ""}` : "");
   if (!provider || !model) return keyAccessDeniedResponse(ctx, label);
   const sets = await getAllowSets(ctx);
-  return sets.models.has(canonicalModel(provider, model)) ? null : keyAccessDeniedResponse(ctx, label);
+  return sets.models.has(canonicalModel(provider, model, accountPool)) ? null : keyAccessDeniedResponse(ctx, label);
 }
 
 /**
@@ -241,7 +241,7 @@ export async function filterModelsListForKey(ctx, list) {
       if (sets.providers.has(lower(info.provider))) out.push(entry);
       continue;
     }
-    if (sets.models.has(canonicalModel(info.provider, info.model))) out.push(entry);
+    if (sets.models.has(canonicalModel(info.provider, info.model, info.accountPool))) out.push(entry);
   }
   return out;
 }

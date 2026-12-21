@@ -1,3 +1,5 @@
+import { listAccountPools } from "@/lib/db/repos/accountPoolsRepo.js";
+import { accountPoolServesModel, formatAccountPoolModel, splitAccountPoolModel } from "open-sse/services/accountPoolModels.js";
 import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS, getModelKind } from "@/shared/constants/models";
 import {
   ALIAS_TO_ID,
@@ -64,7 +66,8 @@ function comboSeatCapabilities(seat) {
   // capability lookup — it is not part of the model id. Otherwise the lookup
   // misses the provider-scoped catalog entry and falls through to a default.
   const model = seat.slice(slash + 1).replace(/\([^()]+\)\s*$/, "").trim();
-  return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, model);
+  const provider = ALIAS_TO_PROVIDER_ID[alias] || alias;
+  return getCapabilitiesForModel(provider, splitAccountPoolModel(provider, model).model);
 }
 
 // Per-provider live model resolvers. Each receives a connection record and
@@ -409,6 +412,12 @@ export async function buildModelsList(kindFilter, options = {}) {
   }
   const isDisabled = (alias, modelId) => Array.isArray(disabledByAlias[alias]) && disabledByAlias[alias].includes(modelId);
 
+  const poolsByProvider = new Map();
+  for (const pool of await listAccountPools()) {
+    if (!poolsByProvider.has(pool.provider)) poolsByProvider.set(pool.provider, []);
+    poolsByProvider.get(pool.provider).push(pool);
+  }
+
   const activeConnectionByProvider = new Map();
   for (const conn of connections) {
     if (!activeConnectionByProvider.has(conn.provider)) {
@@ -619,7 +628,19 @@ export async function buildModelsList(kindFilter, options = {}) {
 
       const mergedModelIds = Array.from(new Set([...modelIds, ...customModelIds, ...aliasModelIds]));
 
-      for (const modelId of mergedModelIds) {
+      const providerPools = poolsByProvider.get(providerId) || [];
+      const providerConnections = providerPools.length ? connections.filter((row) => row.provider === providerId) : [];
+      const regularIds = new Set(mergedModelIds);
+      const poolIds = providerConnections.flatMap((row) => {
+        const ids = row.providerSpecificData?.enabledModels;
+        if (!Array.isArray(ids)) return [];
+        return ids.filter((id) => typeof id === "string" && id.trim()).map((id) => {
+          const prefix = [outputAlias, staticAlias, providerId].find((alias) => id.startsWith(`${alias}/`));
+          return prefix ? id.slice(prefix.length + 1) : id;
+        });
+      });
+      const allIds = new Set([...regularIds, ...poolIds]);
+      for (const modelId of allIds) {
         // Resolve kind: prefer custom/live metadata, then static, then ID heuristics.
         const customKind = customModelKindById.get(modelId);
         const liveKind = liveModelKindById.get(modelId);
@@ -668,7 +689,14 @@ export async function buildModelsList(kindFilter, options = {}) {
           const thinkingLevels = getThinkingLevels(providerId, modelId);
           if (Array.isArray(thinkingLevels) && thinkingLevels.length > 0) model.thinking_levels = thinkingLevels;
         }
-        models.push(model);
+        if (regularIds.has(modelId)) models.push(model);
+        if (!splitAccountPoolModel(providerId, modelId).accountPool) {
+          for (const pool of providerPools) {
+            if (!accountPoolServesModel(pool, providerConnections, modelId, outputAlias)) continue;
+            const poolModel = formatAccountPoolModel(providerId, modelId, pool.number, allIds);
+            models.push({ ...model, id: `${outputAlias}/${poolModel}`, account_pool: pool.number });
+          }
+        }
       }
 
       // Web search/fetch — provider IS the model, expose as {alias}/search and/or {alias}/fetch with explicit kind

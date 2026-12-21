@@ -62,11 +62,11 @@ export async function handleStt(request) {
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
 
-  const { provider, model } = modelInfo;
+  const { provider, model, accountPool } = modelInfo;
   if (provider === "codex" && model !== "transcribe") return errorResponse(400, "Use model cx/transcribe for Codex STT");
 
   // Per-key access control: checked before any credential lookup.
-  const keyAccessDenied = await enforceKeyAccessResolved(await getKeyAccessContext(request), modelStr, provider, model);
+  const keyAccessDenied = await enforceKeyAccessResolved(await getKeyAccessContext(request), modelStr, provider, model, accountPool);
   if (keyAccessDenied) return keyAccessDenied;
 
   log.info("ROUTING", `Provider: ${provider}, Model: ${model}`);
@@ -75,6 +75,7 @@ export async function handleStt(request) {
 
   // noAuth providers
   if (!CREDENTIALED_PROVIDERS.has(provider)) {
+    if (accountPool) return errorResponse(HTTP_STATUS.NOT_FOUND, "Account pools require a connected account");
     const result = await handleSttCore({ provider, model, formData, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport });
     if (result.success) return result.response;
     return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "STT failed");
@@ -88,8 +89,8 @@ export async function handleStt(request) {
 
   while (true) {
     let credentials = isXai
-      ? await getProviderCredentials(provider, excludeConnectionIds, model, { authType: "apikey" })
-      : await getProviderCredentials(provider, excludeConnectionIds, model);
+      ? await getProviderCredentials(provider, excludeConnectionIds, model, { authType: "apikey", accountPool })
+      : await getProviderCredentials(provider, excludeConnectionIds, model, accountPool ? { accountPool } : undefined);
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {

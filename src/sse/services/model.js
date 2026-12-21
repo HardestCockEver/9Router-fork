@@ -2,6 +2,7 @@
 import { getModelAliases, getComboByName, getProviderNodes, getProviderConnections } from "@/lib/localDb";
 import { parseModel as parseModelCore, resolveModelAliasFromMap, getModelInfoCore } from "open-sse/services/model.js";
 import REGISTRY from "open-sse/providers/registry/index.js";
+import { splitAccountPoolModel } from "open-sse/services/accountPoolModels.js";
 
 // Local provider alias overrides (HMR-friendly, applied on top of open-sse map)
 const LOCAL_PROVIDER_ALIASES = {
@@ -36,6 +37,12 @@ export async function resolveModelAlias(alias) {
  * Get full model info (parse or resolve)
  */
 export async function getModelInfo(modelStr) {
+  const info = await resolveProviderModel(modelStr);
+  if (!info.provider) return info;
+  return { ...info, ...splitAccountPoolModel(info.provider, info.model) };
+}
+
+async function resolveProviderModel(modelStr) {
   const parsed = parseModel(modelStr);
 
   if (!parsed.isAlias) {

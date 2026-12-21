@@ -98,10 +98,11 @@ async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutpu
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
 
-  const { provider, model } = modelInfo;
+  const { provider, model, accountPool } = modelInfo;
 
   // noAuth providers — no credential needed
   if (NO_AUTH_PROVIDERS.has(provider)) {
+    if (accountPool) return errorResponse(HTTP_STATUS.NOT_FOUND, "Account pools require a connected account");
     const result = await handleImageGenerationCore({
       body,
       modelInfo: { provider, model },
@@ -118,7 +119,7 @@ async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutpu
   let lastStatus = null;
 
   while (true) {
-    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { preferredConnectionId });
+    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { preferredConnectionId, accountPool });
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {

@@ -9,6 +9,7 @@
  * never overrides a combo that already has a member covering the capability.
  */
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
+import { splitAccountPoolModel } from "./accountPoolModels.js";
 import { resolveProviderAlias } from "./model.js";
 
 const CAPABILITY_KEYS = ["vision", "pdf", "audioInput", "videoInput"];
@@ -83,7 +84,7 @@ function modelSatisfies(modelStr, requiredHard) {
   // entries are keyed by provider id ("kiro"), so resolve it before lookup.
   const provider = slash > 0 ? resolveProviderAlias(modelStr.slice(0, slash)) : "";
   const model = slash > 0 ? modelStr.slice(slash + 1) : modelStr;
-  const caps = getCapabilitiesForModel(provider, model);
+  const caps = getCapabilitiesForModel(provider, splitAccountPoolModel(provider, model).model);
   return requiredHard.every((c) => caps[c] === true);
 }
 
@@ -167,9 +168,9 @@ export function withCapacityAdapterStripping(handleSingleModel, adapterModels) {
   return (body, modelStr, ...rest) => {
     if (adapterSet.has(modelStr)) {
       const slash = modelStr.indexOf("/");
-      const provider = slash > 0 ? modelStr.slice(0, slash) : "";
+      const provider = slash > 0 ? resolveProviderAlias(modelStr.slice(0, slash)) : "";
       const model = slash > 0 ? modelStr.slice(slash + 1) : modelStr;
-      const { contextWindow } = getCapabilitiesForModel(provider, model);
+      const { contextWindow } = getCapabilitiesForModel(provider, splitAccountPoolModel(provider, model).model);
       body = stripHistoryForContext(body, contextWindow);
     }
     return handleSingleModel(body, modelStr, ...rest);

@@ -11,6 +11,7 @@ import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS,
 import { parseSearchQuery, matchesSearch } from "@/shared/utils/modelSearchFilter";
 import { getDeactivatedProviderIds } from "@/shared/utils/connectionStatus";
 import { NO_AUTH_PROVIDER_IDS, LIVE_CATALOG_PROVIDERS, TYPED_KINDS, buildStandardProviderModels } from "@/shared/utils/selectableModels";
+import { accountPoolServesModel, formatAccountPoolModel, splitAccountPoolModel } from "open-sse/services/accountPoolModels.js";
 
 // Provider order: OAuth first, then Free Tier, then API Key (matches dashboard/providers)
 const PROVIDER_ORDER = [
@@ -132,6 +133,7 @@ export default function ModelSelectModal({
   const [providerNodes, setProviderNodes] = useState([]);
   const [customModels, setCustomModels] = useState([]);
   const [disabledModels, setDisabledModels] = useState({});
+  const [accountPools, setAccountPools] = useState([]);
   // Cursor and Cline expose the usable catalog per account, so the static catalog is
   // kept only as a fallback: it goes stale quickly and entitlements differ per account.
   // Single map driven by LIVE_CATALOG_PROVIDERS so the constant cannot drift
@@ -157,6 +159,16 @@ export default function ModelSelectModal({
   const zedModels = useLiveProviderModels(isOpen, zedConnectionIds, "Zed");
   const claudeModels = useLiveProviderModels(isOpen, claudeConnectionIds, "Claude");
   const commandcodeModels = useLiveProviderModels(isOpen, commandcodeConnectionIds, "CommandCode");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const controller = new AbortController();
+    fetch("/api/account-pools", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : { pools: [] })
+      .then((data) => { if (!controller.signal.aborted) setAccountPools(data.pools || []); })
+      .catch(() => { if (!controller.signal.aborted) setAccountPools([]); });
+    return () => controller.abort();
+  }, [isOpen]);
 
 
   const fetchCombos = async () => {
@@ -468,8 +480,23 @@ export default function ModelSelectModal({
       }
     });
 
+    for (const [providerId, group] of Object.entries(groups)) {
+      const pools = accountPools.filter((pool) => pool.provider === providerId);
+      if (!pools.length) continue;
+      const ids = new Set(group.models.map((model) => model.id));
+      const variants = group.models.flatMap((model) => {
+        if (model.isPlaceholder || !model.value.includes("/") || splitAccountPoolModel(providerId, model.id).accountPool) return [];
+        return pools.filter((pool) => accountPoolServesModel(pool, filteredActiveProviders, model.id, group.alias))
+          .map((pool) => {
+            const id = formatAccountPoolModel(providerId, model.id, pool.number, ids);
+            return { ...model, id, value: `${group.alias}/${id}`, name: `${model.name} · #${pool.number} ${pool.name}` };
+          });
+      });
+      group.models = [...group.models, ...variants];
+    }
+
     return groups;
-  }, [filteredActiveProviders, modelAliases, allProviders, providerNodes, customModels, disabledModels, kindFilter, effectiveConnections, deactivatedProviderIds, cursorModels, clineModels, clinepassModels, zedModels, claudeModels, commandcodeModels]);
+  }, [accountPools, filteredActiveProviders, modelAliases, allProviders, providerNodes, customModels, disabledModels, kindFilter, effectiveConnections, deactivatedProviderIds, cursorModels, clineModels, clinepassModels, zedModels, claudeModels, commandcodeModels]);
 
   // Parse search query into structured query (regex, positive tokens, negative tokens)
   const parsedQuery = useMemo(() => parseSearchQuery(searchQuery), [searchQuery]);

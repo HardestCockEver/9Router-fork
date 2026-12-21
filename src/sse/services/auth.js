@@ -1,4 +1,5 @@
 import { getProviderConnections, getProviderConnectionById, validateApiKey, updateProviderConnection, getSettings, getProxyPools } from "@/lib/localDb";
+import { getAccountPool } from "@/lib/db/repos/accountPoolsRepo.js";
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
 import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getEarliestModelLockUntil, MODEL_LOCK_PREFIX, MODEL_LOCK_ALL } from "open-sse/services/accountFallback.js";
 import { CODEX_CHATGPT_MODEL_UNSUPPORTED, MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
@@ -18,6 +19,7 @@ const RATE_LIMIT_RECOVERY = {
 
 // Mutex to prevent race conditions during account selection
 let selectionMutex = Promise.resolve();
+const accountPoolCursor = new Map();
 
 const GITHUB_MONTHLY_USAGE_LIMIT = "you've reached your additional usage limit for your plan";
 
@@ -38,10 +40,14 @@ function githubMonthlyResetMs(status, errorText, provider) {
  * @param {string} [options.authType] - Require connections of the given authentication type
  */
 export async function getProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
-  const credentials = await selectProviderCredentials(provider, excludeConnectionIds, model, options);
   const providerId = resolveProviderId(provider);
+  const pool = options.accountPool ? await getAccountPool(providerId, options.accountPool) : null;
+  if (options.accountPool && (!pool || FREE_PROVIDERS[providerId]?.noAuth)) return null;
+  const selection = { ...options, pool };
+  const credentials = await selectProviderCredentials(provider, excludeConnectionIds, model, selection);
   const recoverRateLimitLocks = RATE_LIMIT_RECOVERY[providerId];
   if (!recoverRateLimitLocks || credentials?.modelUnavailable) return credentials;
+  const recoveryArgs = pool ? [providerId, model, new Set(pool.connectionIds)] : [providerId, model];
 
   // A Codex or Claude usage limit can be reset outside 9router (for example a
   // reset credit/grant consumed in the vendor app). The model lock only stores
@@ -49,13 +55,13 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
   // While another account serves the request, probe the locked ones in the
   // background (throttled per connection) so a reset is picked up without delay.
   if (!credentials?.allRateLimited) {
-    recoverRateLimitLocks(providerId, model);
+    recoverRateLimitLocks(...recoveryArgs);
     return credentials;
   }
 
   // Every account is locked: wait for the probe, then select again.
-  if (!await recoverRateLimitLocks(providerId, model)) return credentials;
-  return selectProviderCredentials(provider, excludeConnectionIds, model, options);
+  if (!await recoverRateLimitLocks(...recoveryArgs)) return credentials;
+  return selectProviderCredentials(provider, excludeConnectionIds, model, selection);
 }
 
 async function selectProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
@@ -66,6 +72,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
   const preferredConnectionId = options?.preferredConnectionId || null;
   const requestedModel = options?.requestedModel || model;
   const requiredAuthType = options?.authType;
+  const pool = options.pool;
   // Acquire mutex to prevent race conditions
   const currentMutex = selectionMutex;
   let resolveMutex;
@@ -106,9 +113,13 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     }
 
     const activeConnections = await getProviderConnections({ provider: providerId, isActive: true });
-    const connections = requiredAuthType
+    let connections = requiredAuthType
       ? activeConnections.filter((connection) => connection.authType === requiredAuthType)
       : activeConnections;
+    if (pool) {
+      const byId = new Map(connections.map((connection) => [connection.id, connection]));
+      connections = pool.connectionIds.map((id) => byId.get(id)).filter(Boolean);
+    }
     log.debug("AUTH", `${provider} | total connections: ${connections.length}, excludeIds: ${excludeSet.size > 0 ? [...excludeSet].join(",") : "none"}, model: ${model || "any"}`);
 
     if (connections.length === 0) {
@@ -205,7 +216,8 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     const settings = await getSettings();
     // Per-provider strategy overrides global setting
     const providerOverride = (settings.providerStrategies || {})[providerId] || {};
-    const strategy = providerOverride.fallbackStrategy || settings.fallbackStrategy || "fill-first";
+    const strategy = pool && pool.strategy !== "inherit" ? pool.strategy
+      : providerOverride.fallbackStrategy || settings.fallbackStrategy || "fill-first";
 
     let connection;
     // Pin to preferred connection if specified and available
@@ -217,6 +229,13 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     }
     if (connection) {
       // skip strategy
+    } else if (pool && strategy === "round-robin") {
+      const key = `${providerId}/${pool.number}`;
+      const lastIndex = pool.connectionIds.indexOf(accountPoolCursor.get(key));
+      const available = new Map(availableConnections.map((candidate) => [candidate.id, candidate]));
+      const order = [...pool.connectionIds.slice(lastIndex + 1), ...pool.connectionIds.slice(0, lastIndex + 1)];
+      connection = available.get(order.find((id) => available.has(id)));
+      accountPoolCursor.set(key, connection.id);
     } else if (strategy === "round-robin") {
       const stickyLimit = providerOverride.stickyRoundRobinLimit || settings.stickyRoundRobinLimit || 3;
 
