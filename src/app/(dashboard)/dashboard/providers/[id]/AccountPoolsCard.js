@@ -28,6 +28,13 @@ export default function AccountPoolsCard({ provider, alias, connections }) {
   const [deleting, setDeleting] = useState(null);
   const url = `/api/account-pools?provider=${encodeURIComponent(provider)}`;
   const byId = new Map(connections.map((connection) => [connection.id, connection]));
+  const poolsByAccount = new Map();
+  for (const pool of pools || []) {
+    for (const id of pool.connectionIds) {
+      if (!poolsByAccount.has(id)) poolsByAccount.set(id, []);
+      poolsByAccount.get(id).push(`#${pool.number} ${pool.name}`);
+    }
+  }
   const exampleModel = getModelsByProviderId(provider).find((model) => !model.kind || model.kind === "llm")?.id;
 
   useEffect(() => {
@@ -167,7 +174,13 @@ export default function AccountPoolsCard({ provider, alias, connections }) {
                 <div className="mt-2">
                   <Select label="Add account" placeholder="Choose an account" value=""
                     options={connections.filter((account) => !draft.connectionIds.includes(account.id))
-                      .map((account) => ({ value: account.id, label: accountName(account) }))}
+                      .map((account) => {
+                        const memberships = poolsByAccount.get(account.id);
+                        return {
+                          value: account.id,
+                          label: memberships?.length ? `${accountName(account)} · ${memberships.join(", ")}` : accountName(account),
+                        };
+                      })}
                     onChange={(event) => {
                     if (event.target.value) edit({ connectionIds: [...draft.connectionIds, event.target.value] });
                   }} />
