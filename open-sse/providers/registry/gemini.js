@@ -1,4 +1,5 @@
 import { GOOGLE_OAUTH_CLIENT } from "../shared.js";
+import { geminiToolFallback } from "../../config/defaultThinkingSignature.js";
 
 export default {
   id: "gemini",
@@ -22,6 +23,7 @@ export default {
   transport: {
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
     format: "gemini",
+    thinkingReplay: { importedToolFallback: geminiToolFallback },
     clientId: "REDACTED_GOOGLE_OAUTH_ID_3",
     clientSecret: "REDACTED_GOOGLE_OAUTH_SECRET_1",
     auth: {
