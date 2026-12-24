@@ -8,7 +8,8 @@ import {
   isValidApiKey,
 } from "../services/auth.js";
 import { handleAntigravityQuotaError, clearAntigravityStrikes } from "../services/antigravityQuota.js";
-import { getCombos, getSettings } from "@/lib/localDb";
+import { getSettings } from "@/lib/localDb";
+import { getCombos } from "@/lib/db/index.js";
 import { getModelInfo, getComboModels } from "../services/model.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
 import { resolveCustomPrompt } from "open-sse/rtk/customPrompt.js";

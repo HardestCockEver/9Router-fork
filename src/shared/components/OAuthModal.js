@@ -397,7 +397,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
       // Build authorize URL first to get codeVerifier/state for codex server-side mode
       const authorizeUrl = new URL(`/api/oauth/${provider}/authorize`, window.location.origin);
-      authorizeUrl.searchParams.set("redirect_uri", redirectUri);
+      if (provider === "antigravity") {
+        authorizeUrl.searchParams.set("callback_origin", window.location.origin);
+      } else {
+        authorizeUrl.searchParams.set("redirect_uri", redirectUri);
+      }
       if (oauthMeta) {
         Object.entries(oauthMeta).forEach(([k, v]) => { if (v) authorizeUrl.searchParams.set(k, v); });
       }
@@ -477,7 +481,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         }
       }
 
-      setAuthData({ ...data, redirectUri, codexServerSide, xaiServerSide, chatgptServerSide });
+      setAuthData({
+        ...data,
+        redirectUri: provider === "antigravity" ? data.redirectUri : redirectUri,
+        codexServerSide, xaiServerSide, chatgptServerSide,
+      });
 
       // Take ownership of server-side proxies so close stops them exactly once
       // (replaces the per-provider stop branches; same behavior, one ledger).
@@ -668,6 +676,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
     // Method 1: postMessage from popup
     const handleMessage = (event) => {
+      if (provider === "antigravity" && event.origin !== window.location.origin) return;
       // Allow messages from same origin or localhost (any port)
       const isLocalhost = event.origin.includes("localhost") || event.origin.includes("127.0.0.1");
       const isSameOrigin = event.origin === window.location.origin;
@@ -899,7 +908,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     ? "http://127.0.0.1:56121/callback?code=... or copied code"
     : isKimchiProvider
       ? `${placeholderUrl.replace("code=...", "token=...")} or copied token`
-      : placeholderUrl;
+      : provider === "antigravity" && authData?.redirectUri
+        ? `${authData.redirectUri}?code=...&state=...`
+        : placeholderUrl;
 
   return (
     <Modal isOpen={isOpen} title={modalTitle} onClose={handleClose} size="lg">

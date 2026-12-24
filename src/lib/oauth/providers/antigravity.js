@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { setTimeout as delay } from "timers/promises";
-import { ANTIGRAVITY_CONFIG, getOAuthClientMetadata } from "../constants/oauth.js";
+import { ANTIGRAVITY_CONFIG, ANTIGRAVITY_LOGIN_TTL_MS, getOAuthClientMetadata } from "../constants/oauth.js";
 import { generateCodeChallenge } from "../utils/pkce.js";
 import { ANTIGRAVITY_AICODE_SCOPE } from "open-sse/providers/registry/antigravity.js";
 import {
@@ -9,7 +9,6 @@ import {
   ANTIGRAVITY_ONBOARD_TIMEOUT_MS,
 } from "open-sse/config/appConstants.js";
 
-const LOGIN_TTL_MS = 5 * 60 * 1000;
 const MAX_PENDING_LOGINS = 256;
 const pendingLogins = new Map();
 const MAX_TOKEN_LIFETIME_S = 24 * 60 * 60;
@@ -136,10 +135,15 @@ async function resolveProject(headers) {
   return projectId;
 }
 
+export function getAntigravityCallbackOrigin(state) {
+  const login = pendingLogins.get(state);
+  return login?.expiresAt > Date.now() ? login.callbackOrigin : null;
+}
+
 const antigravity = {
   config: ANTIGRAVITY_CONFIG,
   flowType: "authorization_code_pkce",
-  buildAuthUrl: (config, redirectUri, state, codeChallenge) => {
+  buildAuthUrl: (config, redirectUri, state, codeChallenge, meta) => {
     if (!state || !codeChallenge) throw new Error("Missing Antigravity sign-in challenge.");
     const now = Date.now();
     for (const [key, login] of pendingLogins) {
@@ -147,7 +151,10 @@ const antigravity = {
       pendingLogins.delete(key);
     }
     if (pendingLogins.size >= MAX_PENDING_LOGINS) throw new Error("Too many pending Antigravity sign-ins. Try again later.");
-    pendingLogins.set(state, { redirectUri, codeChallenge, expiresAt: now + LOGIN_TTL_MS });
+    pendingLogins.set(state, {
+      redirectUri, codeChallenge, callbackOrigin: meta?.callbackOrigin,
+      expiresAt: now + ANTIGRAVITY_LOGIN_TTL_MS,
+    });
     const params = new URLSearchParams({
       client_id: config.clientId,
       response_type: "code",

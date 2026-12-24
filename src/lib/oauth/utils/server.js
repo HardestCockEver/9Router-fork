@@ -1,6 +1,10 @@
 import http from "http";
 import { URL } from "url";
-import { CODEX_CONFIG, TRAE_CONFIG, WINDSURF_CONFIG, ZED_HOSTED_CONFIG } from "../constants/oauth.js";
+import {
+  ANTIGRAVITY_CALLBACK_PORT, ANTIGRAVITY_CALLBACK_URL, ANTIGRAVITY_LOGIN_TTL_MS,
+  CODEX_CONFIG, TRAE_CONFIG, WINDSURF_CONFIG, ZED_HOSTED_CONFIG,
+} from "../constants/oauth.js";
+import { getAntigravityCallbackOrigin } from "../providers/antigravity.js";
 import { CHATGPT_FIXED_PORT } from "open-sse/config/chatgpt.js";
 
 // Loopback origin guard for local callback proxies.
@@ -10,6 +14,41 @@ import { CHATGPT_FIXED_PORT } from "open-sse/config/chatgpt.js";
 function isLoopbackOrigin(origin) {
   if (!origin) return true; // navigation redirect — allow
   return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+}
+
+let antigravityCallbackListener;
+let antigravityCallbackTimer;
+
+export async function startAntigravityCallbackProxy() {
+  antigravityCallbackListener ||= new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      if (req.method !== "GET" || req.url?.split("?")[0] !== "/callback" || !isLoopbackOrigin(req.headers.origin)) {
+        res.writeHead(404).end();
+        return;
+      }
+      const callback = new URL(req.url, ANTIGRAVITY_CALLBACK_URL);
+      const origin = getAntigravityCallbackOrigin(callback.searchParams.get("state"));
+      if (!origin || !isLoopbackOrigin(origin)) {
+        res.writeHead(400).end("No active Antigravity sign-in for this callback.");
+        return;
+      }
+      res.writeHead(302, { Location: `${origin}/callback${callback.search}` }).end();
+    });
+    server.once("error", () => resolve(null));
+    server.listen(ANTIGRAVITY_CALLBACK_PORT, "127.0.0.1", () => resolve(server.unref()));
+  });
+  const server = await antigravityCallbackListener;
+  if (!server) {
+    antigravityCallbackListener = null;
+    return;
+  }
+  clearTimeout(antigravityCallbackTimer);
+  antigravityCallbackTimer = setTimeout(() => {
+    antigravityCallbackListener = null;
+    server.close();
+  }, ANTIGRAVITY_LOGIN_TTL_MS).unref();
 }
 
 

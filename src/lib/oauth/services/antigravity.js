@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import open from "open";
-import { ANTIGRAVITY_CONFIG, getOAuthClientMetadata } from "../constants/oauth.js";
+import { ANTIGRAVITY_CALLBACK_PORT, ANTIGRAVITY_CALLBACK_URL, ANTIGRAVITY_CONFIG, getOAuthClientMetadata } from "../constants/oauth.js";
 import { getServerCredentials } from "../config/index.js";
 import { startLocalServer } from "../utils/server.js";
 import { spinner as createSpinner } from "../utils/ui.js";
@@ -234,9 +234,9 @@ export class AntigravityService {
       let callbackParams = null;
       const { port, close } = await startLocalServer((params) => {
         callbackParams = params;
-      });
+      }, ANTIGRAVITY_CALLBACK_PORT);
 
-      const redirectUri = `http://localhost:${port}/callback`;
+      const redirectUri = ANTIGRAVITY_CALLBACK_URL;
       spinner.succeed(`Local server started on port ${port}`);
 
       // Generate state

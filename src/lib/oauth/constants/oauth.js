@@ -44,6 +44,10 @@ export const IFLOW_CONFIG = { ...PROVIDER_OAUTH["iflow"] };
 // Antigravity OAuth Configuration (Standard OAuth2 with Google)
 // clientId/clientSecret from ANTIGRAVITY_OAUTH_CLIENT (shared.js) — not stored in registry
 // loadCodeAssistClientMetadata is dynamic (runtime platform detection)
+export const ANTIGRAVITY_CALLBACK_PORT = 65535;
+export const ANTIGRAVITY_CALLBACK_URL = `http://localhost:${ANTIGRAVITY_CALLBACK_PORT}/callback`;
+export const ANTIGRAVITY_LOGIN_TTL_MS = 5 * 60 * 1000;
+
 export const ANTIGRAVITY_CONFIG = {
   ...ANTIGRAVITY_OAUTH_CLIENT,
   ...PROVIDER_OAUTH["antigravity"],

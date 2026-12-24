@@ -12,6 +12,7 @@ import { getProviderConnections } from "@/lib/localDb";
 import { requestLease, requestStatus, resolveLeaseEndpoint, resolveMcodeDataDir, AuthLeaseError } from "open-sse/services/minimaxCodeLease.js";
 import { readDesktopPassToken } from "open-sse/shared/mimoAccount.js";
 import {
+  startAntigravityCallbackProxy,
   startCodexProxy,
   stopCodexProxy,
   registerCodexSession,
@@ -57,7 +58,7 @@ import {
   clearChatGptSession,
 } from "@/lib/oauth/utils/server";
 import { detectIdeInstalled } from "@/lib/oauth/utils/ideDetect";
-import { ZED_HOSTED_CONFIG } from "@/lib/oauth/constants/oauth";
+import { ANTIGRAVITY_CALLBACK_URL, ZED_HOSTED_CONFIG } from "@/lib/oauth/constants/oauth";
 
 async function completeXaiManualCode(code, state) {
   const session = state ? getXaiSessionStatus(state) : null;
@@ -145,6 +146,14 @@ export async function GET(request, { params }) {
     const { searchParams } = new URL(request.url);
 
     if (action === "authorize") {
+      if (provider === "antigravity") {
+        const origin = searchParams.get("callback_origin");
+        const callbackOrigin = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin) ? origin : null;
+        const authData = await generateAuthData(provider, ANTIGRAVITY_CALLBACK_URL, { callbackOrigin });
+        if (callbackOrigin) await startAntigravityCallbackProxy();
+        return NextResponse.json(authData);
+      }
+
       // Xiaomi Desktop: custom ECDH flow — generate keypair, start proxy, return authorize URL
       if (provider === "xiaomi-mimo") {
         const { generateKeyPair, buildAuthorizeUrl, getKeyName } = await import("@/lib/oauth/providers/xiaomi-mimo");
