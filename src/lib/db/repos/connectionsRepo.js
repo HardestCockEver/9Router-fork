@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
+import { isCodexQuotaLock } from "open-sse/services/codexQuota.js";
 
 const CATALOG_SCOPE = "providerModels";
 
@@ -84,7 +85,11 @@ function resetHealthStateOnActivation(existing, patch) {
   };
 
   for (const key of Object.keys(existing || {})) {
-    if (key.startsWith(MODEL_LOCK_PREFIX)) normalized[key] = null;
+    if (!key.startsWith(MODEL_LOCK_PREFIX)) continue;
+    // Routine credential validation can succeed while inference quota is exhausted.
+    if (existing.provider === "codex" && isCodexQuotaLock(key) && !Object.hasOwn(patch, key)
+      && !patch.authType && Date.parse(existing[key]) > Date.now()) continue;
+    normalized[key] = null;
   }
 
   // Both OAuth reconnection and a duplicate sign-in activate the row inside this transaction.
@@ -329,7 +334,7 @@ export async function createProviderConnection(data) {
 }
 
 // Critical: OAuth refresh token race — atomic merge inside transaction
-export async function updateProviderConnection(id, data) {
+export async function updateProviderConnection(id, data, expected = null) {
   const db = await getAdapter();
   let result;
   let resync = false;
@@ -337,6 +342,10 @@ export async function updateProviderConnection(id, data) {
     const row = db.get(`SELECT * FROM providerConnections WHERE id = ?`, [id]);
     if (!row) { result = null; return; }
     const existing = rowToConn(row);
+    if (expected && Object.entries(expected).some(([key, value]) => existing[key] !== value)) {
+      result = null;
+      return;
+    }
     const normalized = resetHealthStateOnActivation(existing, data);
     const merged = { ...existing, ...normalized, updatedAt: new Date().toISOString() };
     upsert(db, merged);

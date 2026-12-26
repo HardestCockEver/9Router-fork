@@ -18,6 +18,7 @@ import { readResponsesJsonChunk, ResponsesJsonIdleTimeoutError } from "../utils/
 import { errorResponse } from "../utils/error.js";
 import { RESPONSES_ITEM } from "../translator/schema/index.js";
 import { captureReasoning, prepareReasoningInput, reasoningScope, rejectReasoningInput } from "../services/codexThinkingStore.js";
+import { CODEX_USAGE_LIMIT } from "../services/codexQuota.js";
 
 const REASONING_SCOPE = Symbol("codexReasoningScope");
 const ENCRYPTED_REASONING = "reasoning.encrypted_content";
@@ -284,6 +285,9 @@ function classifyCodexBootstrapFrame(frame) {
   const errorBody = extractCodexBootstrapErrorBody(payload, eventType);
   if (errorBody || eventType === "error" || eventType === "response.failed") {
     if (rejectedReasoning(errorBody)) return { kind: INVALID_REASONING };
+    if (errorBody?.type === CODEX_USAGE_LIMIT || errorBody?.code === CODEX_USAGE_LIMIT) {
+      return { kind: CODEX_USAGE_LIMIT, errorBody };
+    }
     const matched = codexOverloadPattern(errorBody);
     if (matched) return { kind: "overload", matched, message: extractSseErrorMessage(frame, matched) };
     return { kind: "terminal" };
@@ -418,6 +422,10 @@ export class CodexExecutor extends BaseExecutor {
         result.response = errorResponse(HTTP_STATUS.GATEWAY_TIMEOUT, peek.timeoutError.message);
         return result;
       }
+      if (peek.quotaError) {
+        result.response = Response.json({ error: peek.quotaError }, { status: HTTP_STATUS.RATE_LIMITED });
+        return result;
+      }
       const rejected = result.response?.status === HTTP_STATUS.BAD_REQUEST && await rejectedHttpReasoning(result.response);
       if (peek.matched === INVALID_REASONING || rejected) {
         const input = result.transformedBody?.input || nextBody.input;
@@ -487,6 +495,7 @@ export class CodexExecutor extends BaseExecutor {
     let message = null;
     let accountFallback = false;
     let startupOverload = false;
+    let quotaError = null;
     try {
       while (text.length < CODEX_SSE_PEEK_BYTES) {
         const { done, value } = await (isSse && buffersJson ? readResponsesJsonChunk(reader) : reader.read());
@@ -495,6 +504,7 @@ export class CodexExecutor extends BaseExecutor {
             const tail = bootstrapState.pending + decoder.decode();
             const classified = tail.trim() ? classifyCodexBootstrapFrame(tail) : null;
             if (classified?.kind === INVALID_REASONING) matched = INVALID_REASONING;
+            if (classified?.kind === CODEX_USAGE_LIMIT) quotaError = classified.errorBody;
             if (classified?.kind === "overload") {
               matched = classified.matched;
               message = classified.message;
@@ -512,6 +522,11 @@ export class CodexExecutor extends BaseExecutor {
           for (const frame of splitSseFrames(bootstrapState, decoded)) {
             if (!frame.trim()) continue;
             const classified = classifyCodexBootstrapFrame(frame);
+            if (classified.kind === CODEX_USAGE_LIMIT) {
+              quotaError = classified.errorBody;
+              release = true;
+              break;
+            }
             if (classified.kind === INVALID_REASONING) {
               matched = INVALID_REASONING;
               release = true;
@@ -559,9 +574,10 @@ export class CodexExecutor extends BaseExecutor {
       dbg("CODEX", `peek read error: ${e.message}`);
     }
 
-    if (matched) {
+    if (matched || quotaError) {
       try { await reader.cancel(); } catch { /* noop */ }
       try { reader.releaseLock(); } catch { /* noop */ }
+      if (quotaError) return { quotaError };
       return { matched, message: message || extractSseErrorMessage(text, matched), accountFallback, startupOverload, replacementBody: null };
     }
 
@@ -595,7 +611,7 @@ export class CodexExecutor extends BaseExecutor {
       try {
         const json = JSON.parse(bodyText);
         const err = json?.error;
-        if (err?.type === "usage_limit_reached") {
+        if (err?.type === CODEX_USAGE_LIMIT || err?.code === CODEX_USAGE_LIMIT) {
           const now = Date.now();
           let resetsAtMs = null;
           if (typeof err.resets_at === "number" && err.resets_at > 0) {
@@ -605,9 +621,7 @@ export class CodexExecutor extends BaseExecutor {
           if (!resetsAtMs && typeof err.resets_in_seconds === "number" && err.resets_in_seconds > 0) {
             resetsAtMs = now + err.resets_in_seconds * 1000;
           }
-          if (resetsAtMs) {
-            return { status: 429, message: err.message || bodyText, resetsAtMs };
-          }
+          return { status: 429, message: err.message || CODEX_USAGE_LIMIT, resetsAtMs, quotaExhausted: true };
         }
       } catch { /* fall through to default */ }
     }

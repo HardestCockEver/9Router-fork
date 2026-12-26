@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseExecutor } from "../../open-sse/executors/base.js";
 import { CodexExecutor } from "../../open-sse/executors/codex.js";
+import { parseUpstreamError } from "../../open-sse/utils/error.js";
 
 function streamFromChunks(chunks) {
   const encoder = new TextEncoder();
@@ -77,6 +78,23 @@ afterEach(() => {
 });
 
 describe("Codex SSE bootstrap buffering", () => {
+  it("fails over immediately on a quota error in the opening SSE frames", async () => {
+    const executor = new CodexExecutor();
+    const seconds = 4 * 60 * 60;
+    const start = Date.now();
+    const quota = sseFrame("response.failed", {
+      type: "response.failed",
+      response: { error: { code: "usage_limit_reached", message: "Try again later", resets_in_seconds: seconds } },
+    });
+    const base = mockUpstream(sseResponse(created, quota));
+    const { response } = await executor.execute(SINGLE_ACCOUNT_ARGS);
+    const error = await parseUpstreamError(response, executor);
+
+    expect(base).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(429);
+    expect(error).toMatchObject({ statusCode: 429, quotaExhausted: true });
+    expect(error.resetsAtMs).toBeGreaterThanOrEqual(start + seconds * 1000);
+  });
   it("returns 503 after one attempt when overload precedes any output", async () => {
     const executor = new CodexExecutor();
     executor.config = { ...executor.config, retry: { 503: { attempts: 3, delayMs: 0 } } };

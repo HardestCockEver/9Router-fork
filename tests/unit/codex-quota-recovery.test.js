@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getProviderConnections: vi.fn(),
+  getProviderConnectionById: vi.fn(),
+  getAccountPool: vi.fn(),
   updateProviderConnection: vi.fn(),
   getSettings: vi.fn(),
   resolveConnectionProxyConfig: vi.fn(),
@@ -11,11 +13,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/localDb", () => ({
   getProviderConnections: mocks.getProviderConnections,
+  getProviderConnectionById: mocks.getProviderConnectionById,
   updateProviderConnection: mocks.updateProviderConnection,
   getSettings: mocks.getSettings,
   getProxyPools: vi.fn(),
   validateApiKey: vi.fn(),
 }));
+vi.mock("@/lib/db/repos/accountPoolsRepo.js", () => ({ getAccountPool: mocks.getAccountPool }));
 vi.mock("@/lib/network/connectionProxy", () => ({
   resolveConnectionProxyConfig: mocks.resolveConnectionProxyConfig,
   pickProxyPoolId: vi.fn(),
@@ -75,6 +79,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.resolveConnectionProxyConfig.mockResolvedValue({});
   mocks.getSettings.mockResolvedValue({ providerStrategies: {} });
+  mocks.getProviderConnectionById.mockImplementation(async (id) =>
+    (await mocks.getProviderConnections()).find((connection) => connection.id === id)
+  );
+  mocks.updateProviderConnection.mockResolvedValue(undefined);
   mocks.refreshAndUpdateCredentials.mockImplementation(async (connection) => ({ connection, refreshed: false }));
 });
 
@@ -87,11 +95,11 @@ describe("Codex usage lock recovery", () => {
     const { recoverCodexRateLimitLocks } = await import("@/sse/services/codexQuotaRecovery.js");
 
     await expect(recoverCodexRateLimitLocks("codex", MODEL)).resolves.toBe(true);
-    expect(mocks.getCodexUsage).toHaveBeenCalledWith("token", expect.objectContaining({ strictProxy: false }));
+    expect(mocks.getCodexUsage).toHaveBeenCalledWith("token", expect.objectContaining({ strictProxy: false }), expect.any(AbortSignal));
     expect(mocks.updateProviderConnection).toHaveBeenCalledWith("codex-1", expect.objectContaining({
       testStatus: "active",
       [`modelLock_${MODEL}`]: null,
-    }));
+    }), expect.objectContaining({ errorCode: 429 }));
   });
 
   it("keeps the lock while upstream still reports the limit", async () => {
@@ -149,6 +157,7 @@ describe("Codex usage lock recovery", () => {
       .mockResolvedValueOnce([locked])            // first selection: all locked
       .mockResolvedValueOnce([locked])            // recovery reads the lock
       .mockResolvedValue([clearedConnection(locked)]); // second selection: unlocked
+    mocks.getProviderConnectionById.mockResolvedValue(locked);
     mocks.getCodexUsage.mockResolvedValue({ limitReached: false });
 
     const { getProviderCredentials } = await import("@/sse/services/auth.js");
@@ -157,7 +166,60 @@ describe("Codex usage lock recovery", () => {
     expect(credentials).toMatchObject({ connectionId: "codex-1", availableAccountCount: 1 });
     expect(mocks.updateProviderConnection).toHaveBeenCalledWith("codex-1", expect.objectContaining({
       testStatus: "active",
-    }));
+    }), expect.objectContaining({ errorCode: 429 }));
+  });
+
+  it("skips a known quota-exhausted account for another model within the same pool", async () => {
+    const now = Date.now();
+    const locked = lockedConnection({
+      lastErrorAt: new Date(now - 1_000).toISOString(),
+      [`modelLock_${MODEL}`]: new Date(now + 60_000).toISOString(),
+    });
+    mocks.getProviderConnections.mockResolvedValue([locked, { id: "outside" }, { id: "pooled" }]);
+    mocks.getAccountPool.mockResolvedValue({ number: 1, connectionIds: [locked.id, "pooled"], strategy: "fill-first" });
+    mocks.getCodexUsage.mockResolvedValue({ limitReached: true });
+    const { getProviderCredentials } = await import("@/sse/services/auth.js");
+
+    await expect(getProviderCredentials("codex", null, "gpt-6.3-astra", { accountPool: 1 })).resolves.toMatchObject({
+      connectionId: "pooled", availableAccountCount: 1,
+    });
+  });
+
+  it("uses the full upstream quota deadline, while model overloads stay model-scoped", async () => {
+    const { markAccountUnavailable } = await import("@/sse/services/auth.js");
+    const { codexQuotaLockKey } = await import("open-sse/services/codexQuota.js");
+    mocks.getProviderConnections.mockResolvedValue([{ id: "codex-1" }]);
+    const resetAt = Date.now() + 6 * 60 * 60 * 1000;
+
+    await markAccountUnavailable("codex-1", 429, "Try again later", "codex", MODEL, resetAt, true);
+    const update = mocks.updateProviderConnection.mock.calls[0][1];
+    const key = codexQuotaLockKey(MODEL);
+    expect(Math.abs(Date.parse(update[key]) - resetAt)).toBeLessThan(100);
+    expect(key).toBe(codexQuotaLockKey("gpt-6.3-astra(xhigh)"));
+    expect(key).not.toBe(codexQuotaLockKey("codex-auto-review"));
+
+    await markAccountUnavailable("codex-1", 429, "Rate limit exceeded for this model", "codex", MODEL);
+    expect(mocks.updateProviderConnection.mock.calls[1][1]).toHaveProperty(`modelLock_${MODEL}`);
+    expect(mocks.updateProviderConnection.mock.calls[1][1]).not.toHaveProperty(key);
+  });
+
+  it("returns promptly when all accounts are locked and a usage probe stalls", async () => {
+    const { getProviderCredentials } = await import("@/sse/services/auth.js");
+    const { codexQuotaLockKey } = await import("open-sse/services/codexQuota.js");
+    const locked = lockedConnection({ [codexQuotaLockKey(MODEL)]: LOCK_UNTIL });
+    mocks.getProviderConnections.mockResolvedValue([locked, { ...locked, id: "codex-2" }]);
+    let finishProbe;
+    const pending = new Promise((resolve) => { finishProbe = resolve; });
+    mocks.getCodexUsage.mockReturnValue(pending);
+
+    try {
+      await expect(getProviderCredentials("codex", null, MODEL)).resolves.toMatchObject({
+        allRateLimited: true, retryAfter: LOCK_UNTIL,
+      });
+      expect(mocks.getCodexUsage).toHaveBeenCalledTimes(2);
+    } finally {
+      finishProbe({ limitReached: true });
+    }
   });
 });
 

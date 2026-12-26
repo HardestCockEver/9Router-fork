@@ -1,6 +1,7 @@
 // A usage read that shows quota available again must unlock a 429-limited account,
 // and Claude/Codex locks are probed in the background while another account serves.
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { codexQuotaLockKey } from "open-sse/services/codexQuota.js";
 
 const mocks = vi.hoisted(() => ({
   getProviderConnections: vi.fn(),
@@ -120,6 +121,18 @@ describe("releaseRateLimitFromUsage", () => {
     expect(await releaseRateLimitFromUsage("acc-1", claudeUsage(100), READ_STARTED)).toBe(true);
     // Fable weekly still exhausted: its lock and the error status stay
     expect(mocks.updateProviderConnection).toHaveBeenCalledWith("acc-1", { "modelLock_claude-sonnet-5-5": null });
+  });
+
+  it("keeps the exhausted Codex review window when regular Codex quota is restored", async () => {
+    const normal = codexQuotaLockKey("gpt-6.2-sol");
+    const review = codexQuotaLockKey("codex-auto-review");
+    mocks.getProviderConnectionById.mockResolvedValue(limited({
+      provider: "codex", "modelLock_glm-5": undefined, [normal]: at(MIN), [review]: at(MIN),
+    }));
+    expect(await releaseRateLimitFromUsage("acc-1", { limitReached: false, quotas: {} }, READ_STARTED)).toBe(true);
+    expect(mocks.updateProviderConnection).toHaveBeenCalledWith("acc-1", { [normal]: null }, expect.objectContaining({
+      [review]: expect.any(String),
+    }));
   });
 });
 

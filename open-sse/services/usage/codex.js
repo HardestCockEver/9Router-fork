@@ -104,10 +104,11 @@ function getCodexSparkRateLimit(data) {
   }) || null;
 }
 
-export async function getCodexUsage(accessToken, proxyOptions = null) {
+export async function getCodexUsage(accessToken, proxyOptions = null, signal = undefined) {
   try {
     const response = await proxyAwareFetch(CODEX_CONFIG.usageUrl, {
       method: "GET",
+      signal,
       headers: {
         "Authorization": `Bearer ${accessToken}`,
         "Accept": "application/json",
@@ -119,7 +120,7 @@ export async function getCodexUsage(accessToken, proxyOptions = null) {
     }
 
     const data = await response.json();
-    const normalRateLimit = data.rate_limit || data.rate_limits || data.rate_limits_by_limit_id?.codex || {};
+    const normalRateLimit = data.rate_limit || data.rate_limits || data.rate_limits_by_limit_id?.codex;
     const reviewRateLimit = getCodexReviewRateLimit(data);
     const sparkRateLimit = getCodexSparkRateLimit(data);
     const availableResetCredits = Math.max(0, toFiniteNumber(data.rate_limit_reset_credits?.available_count, 0));
@@ -131,9 +132,9 @@ export async function getCodexUsage(accessToken, proxyOptions = null) {
 
     return {
       plan: data.plan_type || data.summary?.plan || "unknown",
-      limitReached: getCodexRateLimitBody(normalRateLimit)?.limit_reached || false,
-      reviewLimitReached: getCodexRateLimitBody(reviewRateLimit)?.limit_reached || false,
-      sparkLimitReached: getCodexRateLimitBody(sparkRateLimit)?.limit_reached || false,
+      limitReached: getCodexRateLimitBody(normalRateLimit)?.limit_reached ?? null,
+      reviewLimitReached: getCodexRateLimitBody(reviewRateLimit)?.limit_reached ?? null,
+      sparkLimitReached: getCodexRateLimitBody(sparkRateLimit)?.limit_reached ?? null,
       resetCredits: { availableCount: availableResetCredits },
       quotas,
     };
