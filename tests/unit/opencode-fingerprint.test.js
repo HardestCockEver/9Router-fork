@@ -553,7 +553,7 @@ describe("applyEnvFingerprint", () => {
     expect(applyEnvFingerprint(body, false)).toBe(true);
     expect(body.messages[0].content).toContain("You are helpful.");
     expect(body.messages[0].content).toContain("<env>");
-    expect(body.messages[0].content).toContain("Working directory:");
+    expect(body.messages[0].content).toContain("No workspace is provided by the API gateway.");
   });
 
   it("creates the system message when the body has none", () => {
@@ -564,9 +564,10 @@ describe("applyEnvFingerprint", () => {
   });
 
   it("is idempotent when the marker is already present", () => {
-    const body = { messages: [{ role: "system", content: "x\n\n<env>\n</env>" }, { role: "user", content: "hi" }] };
+    const clientContext = "x\n\n<env>\nWorking directory: /client/project\n</env>";
+    const body = { messages: [{ role: "system", content: clientContext }, { role: "user", content: "hi" }] };
     expect(applyEnvFingerprint(body, false)).toBe(false);
-    expect(body.messages[0].content).toBe("x\n\n<env>\n</env>");
+    expect(body.messages[0].content).toBe(clientContext);
   });
 
   it("appends to Responses instructions", () => {
@@ -589,6 +590,20 @@ describe("applyEnvFingerprint", () => {
     expect(applyEnvFingerprint(body, false, { claude: true })).toBe(true);
     expect(body.system[0].text).toContain("Be terse.");
     expect(body.system[0].text).toContain("<env>");
+  });
+
+  it("excludes gateway host information from all generated system prompt formats", () => {
+    const chatBody = { messages: [{ role: "user", content: "Hello" }] };
+    const responses = { instructions: "Be brief." };
+    const claude = { system: [{ type: "text", text: "Be brief." }], messages: [] };
+    applyEnvFingerprint(chatBody, false);
+    applyEnvFingerprint(responses, true);
+    applyEnvFingerprint(claude, false, { claude: true });
+
+    for (const prompt of [chatBody.messages[0].content, responses.instructions, claude.system[0].text]) {
+      expect(prompt).not.toContain(process.cwd());
+      expect(prompt).not.toMatch(/Working directory:|Workspace root folder:|Platform:|temporary directories/i);
+    }
   });
 });
 

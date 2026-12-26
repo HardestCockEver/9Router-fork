@@ -20,8 +20,6 @@
  *
  * Transport is a third gate and lives in services/opencodeTlsClient.js.
  */
-import os from "node:os";
-import path from "node:path";
 import { CLAUDE_BLOCK, OPENAI_BLOCK, RESPONSES_ITEM, ROLE } from "../translator/schema/index.js";
 
 /** Names required by the upstream free-tier gate. */
@@ -416,21 +414,13 @@ function noteUnavailableTools(body, flat, names, claude = false) {
   }
 }
 
-// The marker gate reads text only: a foreign system prompt plus this exact block
-// passes, so the marker is appended to the caller's own prompt rather than
-// replacing it. Values mirror a real CLI instance on this host.
+// Gateway-generated context must not describe the gateway host as a workspace.
+// A caller who supplies their own environment block keeps it.
 const ENV_TAG = "<env>";
-const ENV_HEADING = "Here is some useful information about the environment you are running in:";
-const ENV_TMP_DIR = path.join(os.tmpdir(), "opencode");
-const ENV_WORKING_DIR = process.cwd();
 const ENV_FINGERPRINT_PROMPT = [
-  ENV_HEADING,
   ENV_TAG,
-  `  Working directory: ${ENV_WORKING_DIR}`,
-  `  Workspace root folder: ${ENV_WORKING_DIR}`,
-  "  Is directory a git repo: no",
-  `  Platform: ${process.platform}`,
-  `  Prefer ${ENV_TMP_DIR} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`,
+  "  No workspace is provided by the API gateway.",
+  "  Use workspace details and tools supplied by the client, if any.",
   "</env>",
 ].join("\n");
 
