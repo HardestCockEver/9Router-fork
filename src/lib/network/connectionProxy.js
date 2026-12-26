@@ -7,7 +7,7 @@ function normalizeString(value) {
 }
 
 // ─── Proxy pool rotation state (in-memory) ─────────────────────────
-const rotateState = new Map(); // providerId → { index }
+const rotateState = new Map(); // providerId → { sequence, index }
 
 /**
  * Pick one proxy pool ID from a list based on strategy.
@@ -20,10 +20,11 @@ export function pickProxyPoolId(poolIds, strategy, providerId) {
   if (poolIds.length === 1) return poolIds[0];
 
   if (strategy === "round-robin") {
-    const state = rotateState.get(providerId) || { index: -1 };
-    state.index = (state.index + 1) % poolIds.length;
-    rotateState.set(providerId, state);
-    return poolIds[state.index];
+    const sequence = JSON.stringify(poolIds);
+    const previous = rotateState.get(providerId);
+    const index = previous?.sequence === sequence ? (previous.index + 1) % poolIds.length : 0;
+    rotateState.set(providerId, { sequence, index });
+    return poolIds[index];
   }
 
   if (strategy === "random") {

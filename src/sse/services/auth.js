@@ -96,13 +96,20 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
       const settings = await getSettings();
       const override = (settings.providerStrategies || {})[providerId] || {};
       const strategy = override.rotateStrategy || "none";
+      const selectedPoolIds = strategy !== "none" && Array.isArray(override.rotateProxyPoolIds)
+        ? override.rotateProxyPoolIds : null;
       let pickedId = override.proxyPoolId || null;
       if (strategy !== "none") {
         const allPools = await getProxyPools({ isActive: true });
-        const poolIds = allPools.filter(p => p.proxyUrl).map(p => p.id);
+        const activePoolIds = allPools.filter(p => p.proxyUrl?.trim()).map(p => p.id);
+        const poolIds = selectedPoolIds
+          ? [...new Set(selectedPoolIds)].filter(id => activePoolIds.includes(id))
+          : activePoolIds;
         pickedId = pickProxyPoolId(poolIds, strategy, providerId);
+        if (selectedPoolIds && !pickedId) return null;
       }
       const resolvedProxy = await resolveConnectionProxyConfig({ proxyPoolId: pickedId || "" });
+      if (selectedPoolIds && !resolvedProxy.proxyPool) return null;
       return {
         id: "noauth",
         connectionName: "Public",

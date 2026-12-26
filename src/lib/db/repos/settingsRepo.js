@@ -138,6 +138,22 @@ export async function updateSettings(updates) {
   return mutateSettings((current) => ({ ...current, ...updates }));
 }
 
+export async function setProviderProxyRotation(providerId, { proxyPoolId, rotateStrategy, rotateProxyPoolIds }) {
+  return mutateSettings((current) => {
+    const providerStrategies = { ...current.providerStrategies };
+    const override = { ...providerStrategies[providerId] };
+    if (proxyPoolId) override.proxyPoolId = proxyPoolId;
+    else delete override.proxyPoolId;
+    if (rotateStrategy !== "none") override.rotateStrategy = rotateStrategy;
+    else delete override.rotateStrategy;
+    if (rotateProxyPoolIds) override.rotateProxyPoolIds = rotateProxyPoolIds;
+    else delete override.rotateProxyPoolIds;
+    if (Object.keys(override).length) providerStrategies[providerId] = override;
+    else delete providerStrategies[providerId];
+    return { ...current, providerStrategies };
+  });
+}
+
 // Merge one model inside the transaction, so parallel writes for other models
 // or unrelated settings cannot be lost.
 export async function setModelCustomPrompt(modelKey, config) {
