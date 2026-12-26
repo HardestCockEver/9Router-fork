@@ -12,6 +12,7 @@ import { handleSystemoneCore, validateSystemonePayload } from "open-sse/handlers
 import REGISTRY from "open-sse/providers/registry/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
+import { stripModelTildes } from "open-sse/utils/modelMarkers.js";
 import * as log from "../utils/logger.js";
 import { checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
@@ -32,7 +33,7 @@ export async function handleSystemone(request) {
   }
 
   const url = new URL(request.url);
-  const modelStr = body.model;
+  const modelStr = stripModelTildes(body.model);
 
   log.request("POST", `${url.pathname} | ${modelStr}`);
 

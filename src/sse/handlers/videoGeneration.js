@@ -11,6 +11,7 @@ import { getKeyAccessContext, enforceKeyAccessResolved } from "../services/keyAc
 import { handleVideoProxyCore, getVideoConfig, sanitizeSecrets } from "open-sse/handlers/videoCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
+import { stripModelTildes } from "open-sse/utils/modelMarkers.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 
 const NO_AUTH_VIDEO_PROVIDERS = new Set(["veoaifree-web"]);
@@ -81,7 +82,8 @@ async function readForwardableBody(request) {
 async function resolveVideoProvider(parsedBody) {
   if (!parsedBody?.model) return { provider: DEFAULT_VIDEO_PROVIDER, model: null };
 
-  const modelStr = String(parsedBody.model);
+  const modelStr = stripModelTildes(String(parsedBody.model));
+  if (!modelStr) return { error: errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing model") };
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) {
     return { error: errorResponse(HTTP_STATUS.BAD_REQUEST, "Combos are not supported for video generation") };

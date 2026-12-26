@@ -148,4 +148,27 @@ describe("provider account pools", () => {
     expect(original?.context_length).toBeGreaterThan(0);
     expect((await catalog("pool-key")).data).toEqual([{ ...original, id: `${base}1`, account_pool: 1 }]);
   });
+
+  it("uses the normalized model for pool routing and key permissions", async () => {
+    await create(pool(1, ["first"]));
+    await create(pool(2, ["second"]));
+    expect((await inference(`~cx/${model}~~1~`, "pool-key", "responses")).status).toBe(200);
+    expect((await inference(`~cx/${model}~`, "pool-key")).status).toBe(403);
+    expect((await inference(`~cx/${model}~2~`, "pool-key")).status).toBe(403);
+    expect((await inference("~~")).status).toBe(400);
+    expect(fx.core.mock.calls).toHaveLength(1);
+    expect(fx.core.mock.calls[0][0]).toMatchObject({
+      connectionId: "first", body: { model: `codex/${model}` }, customPrompt: "Model instructions",
+    });
+  });
+
+  it("normalizes a combo name before access checks and dispatch", async () => {
+    const { createCombo } = await import("@/lib/db/repos/combosRepo.js");
+    await createCombo({ name: "main-combo", models: [base] });
+    db.run("UPDATE apiKeys SET accessAllow=? WHERE id=?", [JSON.stringify(["main-combo"]), "restricted"]);
+    expect((await inference("~main-~combo~", "pool-key")).status).toBe(200);
+    expect((await inference(`${base}~`, "pool-key")).status).toBe(403);
+    expect(fx.core.mock.calls).toHaveLength(1);
+    expect(fx.core.mock.calls[0][0].modelInfo).toEqual({ provider: "codex", model });
+  });
 });

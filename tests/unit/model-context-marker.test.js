@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { stripModelContextMarker } from "../../open-sse/utils/modelMarkers.js";
+import { stripModelContextMarker, stripModelTildes } from "../../open-sse/utils/modelMarkers.js";
 
 describe("model context marker", () => {
   it("strips the [1m] marker and reports it", () => {
@@ -50,5 +50,17 @@ describe("model context marker", () => {
 
   it("tolerates a non-string model", () => {
     expect(stripModelContextMarker(undefined)).toEqual({ model: undefined, contextMarker: null });
+  });
+});
+
+describe("model tilde markers", () => {
+  it("removes stray tildes anywhere in a request model ID", () => {
+    expect(stripModelTildes(" ~cx/gpt-6.~2-sol~~ ")).toBe("cx/gpt-6.2-sol");
+    expect(stripModelTildes("org/model~beta")).toBe("org/modelbeta");
+    expect(stripModelTildes("~~~")).toBe("");
+  });
+
+  it("preserves an explicit pool number through reasoning and context markers", () => {
+    expect(stripModelTildes("~cx/gpt-6.2-sol~2(low)[1m]~")).toBe("cx/gpt-6.2-sol~2(low)[1m]");
   });
 });

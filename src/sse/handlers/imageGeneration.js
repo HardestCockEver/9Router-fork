@@ -12,6 +12,7 @@ import { handleImageGenerationCore } from "open-sse/handlers/imageGenerationCore
 import { getImageAdapter } from "open-sse/handlers/imageProviders/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
+import { stripModelTildes } from "open-sse/utils/modelMarkers.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { handleComboChat } from "open-sse/services/combo.js";
 import * as log from "../utils/logger.js";
@@ -36,7 +37,7 @@ export async function handleImageGeneration(request) {
   const preferredConnectionId = request.headers.get("x-connection-id") || null;
   const wantsStream = (request.headers.get("accept") || "").includes("text/event-stream");
   const binaryOutput = url.searchParams.get("response_format") === "binary";
-  const modelStr = body.model;
+  const modelStr = stripModelTildes(body.model);
 
   const apiKey = extractApiKey(request);
   const settings = await getSettings();

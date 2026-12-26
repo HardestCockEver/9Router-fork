@@ -9,6 +9,20 @@
 // the request route normally and still reach the upstream as a 1M request.
 
 const CONTEXT_MARKER = /\[1m\]$/i;
+const EXPLICIT_POOL_MARKER = /~[1-9]\d*(?=~*(?:\s*\([^()]+\)~*)?(?:\[1m\]~*)?\s*$)/i;
+
+// A numbered pool may require the explicit ~N form when a model ends in digits.
+export function stripModelTildes(modelStr) {
+  if (typeof modelStr !== "string" || !modelStr.includes("~")) return modelStr;
+  const pool = modelStr.match(EXPLICIT_POOL_MARKER);
+  if (pool?.index > 0 && Number.isSafeInteger(Number(pool[0].slice(1)))) {
+    const base = modelStr.slice(0, pool.index).replaceAll("~", "").trim();
+    if (base && !base.endsWith("/")) {
+      return `${base}~${modelStr.slice(pool.index + 1).replaceAll("~", "").trimEnd()}`;
+    }
+  }
+  return modelStr.replaceAll("~", "").trim();
+}
 
 // Returns { model, contextMarker } — contextMarker is null when there is none.
 export function stripModelContextMarker(modelStr) {

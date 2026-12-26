@@ -1,4 +1,5 @@
 import { handleChat } from "@/sse/handlers/chat.js";
+import { stripModelTildes } from "open-sse/utils/modelMarkers.js";
 import { initTranslators } from "open-sse/translator/index.js";
 import { transformToOllama } from "open-sse/utils/ollamaTransform.js";
 
@@ -28,7 +29,7 @@ export async function POST(request) {
   let modelName = "llama3.2";
   try {
     const body = await clonedReq.json();
-    modelName = body.model || "llama3.2";
+    modelName = stripModelTildes(body.model) || "llama3.2";
   } catch {}
 
   const response = await handleChat(request);
