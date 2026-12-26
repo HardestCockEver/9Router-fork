@@ -56,7 +56,10 @@ export async function GET(request, { params }) {
     // Match the same LLM catalog exposed by GET /v1/models. A catch-all
     // parameter is required because provider-prefixed IDs contain a slash.
     const models = await filterModelsListForKey(keyAccess, await buildModelsList([LLM_KIND]));
-    const matchedModel = models.find((candidate) => candidate.id === identifier);
+    const explicitPool = identifier.match(/~([1-9]\d*)$/);
+    const compactId = explicitPool ? identifier.replace(explicitPool[0], explicitPool[1]) : null;
+    const matchedModel = models.find(candidate => candidate.id === identifier) ||
+      (explicitPool && models.find(candidate => candidate.id === compactId && candidate.account_pool === Number(explicitPool[1])));
 
     if (!matchedModel) {
       return json(

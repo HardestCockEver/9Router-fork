@@ -27,6 +27,8 @@ import {
 import { handleBypassRequest } from "open-sse/utils/bypassHandler.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { detectFormatByEndpoint } from "open-sse/translator/formats.js";
+import { stripThinkingSuffix } from "open-sse/translator/concerns/thinkingUnified.js";
+import { getModelMeta, getModelUpstreamId } from "open-sse/config/providerModels.js";
 import { resolveSessionIdentity } from "open-sse/utils/sessionManager.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
@@ -143,8 +145,8 @@ export async function handleChat(request, clientRawRequest = null) {
 
   // Single model request — may still switch to a capacity-adapter model if the
   // target lacks a capability the request needs (e.g. no vision, request has an image).
-  const requestedModel = contextMarker ? `${modelStr.slice(modelStr.indexOf("/") + 1)}[${contextMarker}]` : null;
   const singleModel = await getModelInfo(modelStr);
+  const requestedModel = contextMarker ? `${singleModel.model}[${contextMarker}]` : null;
   if (singleModel.accountPool) {
     return handleSingleModelChat(body, modelStr, context, requestedModel, singleModel);
   }
@@ -269,6 +271,12 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
   }
 
   const { provider, model, accountPool } = modelInfo;
+  const codexContext = provider === "codex" ? stripModelContextMarker(stripThinkingSuffix(model)) : null;
+  // Custom context aliases use the base model's lock. Registered variants keep
+  // their existing lock keys, including variants that use a separate quota family.
+  const usesBaseModelLock = codexContext?.contextMarker && !getModelMeta("cx", model)
+    && stripThinkingSuffix(getModelUpstreamId("cx", model)) === codexContext.model;
+  const accountModel = usesBaseModelLock ? codexContext.model : model;
 
   // Routing shown in the unified "▶" line (client model → provider/model)
 
@@ -282,7 +290,7 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
   let lastHeaders = null;
 
   while (true) {
-    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, {
+    const credentials = await getProviderCredentials(provider, excludeConnectionIds, accountModel, {
       requestedModel: requestedModel || model,
       ...(accountPool ? { accountPool } : {}),
     });
@@ -375,7 +383,7 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
         });
       },
       onRequestSuccess: async () => {
-        await clearAccountError(credentials.connectionId, credentials, model);
+        await clearAccountError(credentials.connectionId, credentials, accountModel);
         // "Consecutive" strikes: a success clears the breaker for this pair.
         clearAntigravityStrikes(credentials.connectionId, model);
       }
@@ -407,7 +415,7 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
     const shouldFallback = provider === "antigravity" && quotaResetMs
       ? true
       : (await markAccountUnavailable(
-          credentials.connectionId, result.status, result.error, provider, model, resetsAtMs, result.quotaExhausted
+          credentials.connectionId, result.status, result.error, provider, accountModel, resetsAtMs, result.quotaExhausted
         )).shouldFallback;
 
     if (shouldFallback) {

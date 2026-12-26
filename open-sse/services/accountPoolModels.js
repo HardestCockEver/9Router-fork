@@ -1,4 +1,5 @@
 import { getModelsByProviderId } from "../config/providerModels.js";
+import { stripModelContextMarker } from "../utils/modelMarkers.js";
 
 export const ACCOUNT_POOL_STRATEGIES = ["inherit", "fill-first", "round-robin"];
 
@@ -20,8 +21,9 @@ export function splitAccountPoolModel(provider, id) {
   const compact = base.match(/^(.+?\D)([1-9]\d*)$/);
   if (!compact) return { model: id };
   const registered = getModelsByProviderId(provider);
-  if (compact && !registered.some((entry) => entry.id === base) &&
-      registered.some((entry) => entry.id === compact[1])) {
+  const normalModel = provider === "codex" ? stripModelContextMarker(compact[1]).model : compact[1];
+  if (!registered.some((entry) => entry.id === base) &&
+      registered.some((entry) => entry.id === compact[1] || entry.id === normalModel)) {
     const accountPool = parsePoolNumber(compact[2]);
     if (accountPool) return { model: compact[1] + suffix, accountPool };
   }

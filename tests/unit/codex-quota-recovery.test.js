@@ -266,4 +266,18 @@ describe("Codex ChatGPT model access", () => {
       retryAfter: LOCK_UNTIL,
     });
   });
+
+  it("does not report a different model's cached entitlement denial", async () => {
+    mocks.getProviderConnections.mockResolvedValue([
+      lockedConnection({
+        lastError: "The 'gpt-6.1-sol[1m]2' model is not supported when using Codex with a ChatGPT account.",
+        errorCode: 400,
+      }),
+    ]);
+    const { getProviderCredentials } = await import("@/sse/services/auth.js");
+
+    await expect(getProviderCredentials("codex", null, MODEL)).resolves.toMatchObject({
+      allRateLimited: true, retryAfter: LOCK_UNTIL, lastError: null, lastErrorCode: null,
+    });
+  });
 });

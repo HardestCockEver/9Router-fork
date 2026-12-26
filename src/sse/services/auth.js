@@ -187,15 +187,19 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     });
 
     if (availableConnections.length === 0) {
-      if (providerId === "codex" && model) {
+      const codexUpstreamModel = providerId === "codex" && model
+        ? getModelUpstreamId("cx", model).replace(/\([^()]+\)\s*$/, "").toLowerCase()
+        : null;
+      const isCodexModelDenial = (connection) => Number(connection?.errorCode) === 400 &&
+        String(connection.lastError || "").toLowerCase().includes(CODEX_CHATGPT_MODEL_UNSUPPORTED);
+      const deniesRequestedModel = (connection) => {
+        const error = String(connection?.lastError || "").toLowerCase();
+        return error.includes(`'${codexUpstreamModel}'`) || error.includes(`"${codexUpstreamModel}"`);
+      };
+      if (codexUpstreamModel) {
         const eligible = connections.filter(allowsRequestedModel);
-        const upstreamModel = getModelUpstreamId("cx", model).replace(/\([^()]+\)\s*$/, "").toLowerCase();
-        if (eligible.length > 0 && eligible.every((connection) => {
-          if (Number(connection.errorCode) !== 400 || !isModelLockActive(connection, model) || isModelLockActive(connection, null)) return false;
-          const error = String(connection.lastError || "").toLowerCase();
-          return error.includes(CODEX_CHATGPT_MODEL_UNSUPPORTED)
-            && (error.includes(`'${upstreamModel}'`) || error.includes(`"${upstreamModel}"`));
-        })) {
+        if (eligible.length > 0 && eligible.every(connection => isCodexModelDenial(connection) &&
+          isModelLockActive(connection, model) && !isModelLockActive(connection, null) && deniesRequestedModel(connection))) {
           // Keep the per-account model locks so other models still work and
           // denied accounts aren't retried, but don't advertise a quota reset.
           return { modelUnavailable: true };
@@ -205,29 +209,35 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
       const lockedConns = connections.filter(c =>
         allowsRequestedModel(c) && (isModelLockActive(c, model) || codexQuotaDeadlines.has(c.id))
       );
-      const expiries = lockedConns.map(c => {
-        if (providerId !== "codex") return getEarliestModelLockUntil(c);
-        const deadlines = [c[model ? `${MODEL_LOCK_PREFIX}${model}` : MODEL_LOCK_ALL], c[MODEL_LOCK_ALL], codexQuotaDeadlines.get(c.id)];
-        return deadlines.filter((value) => Date.parse(value) > Date.now()).sort().at(-1);
-      }).filter(Boolean);
+      const cooldowns = lockedConns.map(connection => {
+        if (providerId !== "codex") return { connection, until: getEarliestModelLockUntil(connection) };
+        const deadlines = [
+          connection[model ? `${MODEL_LOCK_PREFIX}${model}` : MODEL_LOCK_ALL],
+          connection[MODEL_LOCK_ALL],
+          codexQuotaDeadlines.get(connection.id),
+        ];
+        return { connection, until: deadlines.filter(value => Date.parse(value) > Date.now()).sort().at(-1) };
+      });
       if (isAntigravity && model && antigravityQuotaCache) {
         connections.forEach((c) => {
           const connQuotas = antigravityQuotaCache.get(c.id);
           const quota = getAntigravityModelQuota(connQuotas, model) || connQuotas?.[model];
           const resetAt = quota?.resetAt;
-          if (resetAt && new Date(resetAt).getTime() > Date.now()) expiries.push(resetAt);
+          if (resetAt && new Date(resetAt).getTime() > Date.now()) cooldowns.push({ connection: c, until: resetAt });
         });
       }
-      const earliest = expiries.sort()[0] || null;
+      const earliest = cooldowns.filter(entry => entry.until).sort((a, b) => a.until.localeCompare(b.until))[0];
       if (earliest) {
-        const earliestConn = lockedConns[0];
-        log.warn("AUTH", `${provider} | all ${connections.length} accounts locked for ${model || "all"} (${formatRetryAfter(earliest)}) | lastError=${earliestConn?.lastError?.slice(0, 50)}`);
+        const { connection, until } = earliest;
+        const unrelatedDenial = codexUpstreamModel && isCodexModelDenial(connection) && !deniesRequestedModel(connection);
+        const lastError = unrelatedDenial ? null : connection.lastError || null;
+        log.warn("AUTH", `${provider} | all ${connections.length} accounts locked for ${model || "all"} (${formatRetryAfter(until)}) | lastError=${lastError?.slice(0, 50)}`);
         return {
           allRateLimited: true,
-          retryAfter: earliest,
-          retryAfterHuman: formatRetryAfter(earliest),
-          lastError: earliestConn?.lastError || null,
-          lastErrorCode: earliestConn?.errorCode || null
+          retryAfter: until,
+          retryAfterHuman: formatRetryAfter(until),
+          lastError,
+          lastErrorCode: unrelatedDenial ? null : connection.errorCode || null
         };
       }
       log.warn("AUTH", `${provider} | all ${connections.length} accounts unavailable`);

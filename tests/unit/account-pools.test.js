@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { formatAccountPoolModel, splitAccountPoolModel } from "../../open-sse/services/accountPoolModels.js";
+import { getModelUpstreamId } from "../../open-sse/config/providerModels.js";
 
 const fx = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("open-sse/handlers/chatCore.js", () => ({ handleChatCore: fx.core }));
@@ -35,6 +36,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   db.run("DELETE FROM kv WHERE scope = 'accountPools'");
+  db.run("DELETE FROM kv WHERE scope = 'customModels'");
   db.run("DELETE FROM combos");
   db.run("DELETE FROM apiKeys");
   db.run("DELETE FROM providerConnections");
@@ -170,5 +172,54 @@ describe("provider account pools", () => {
     expect((await inference(`${base}~`, "pool-key")).status).toBe(403);
     expect(fx.core.mock.calls).toHaveLength(1);
     expect(fx.core.mock.calls[0][0].modelInfo).toEqual({ provider: "codex", model });
+  });
+
+  it("advertises and routes custom Codex context models in both pools", async () => {
+    const { addCustomModel } = await import("@/lib/localDb");
+    const sol = "gpt-6.1-sol[1m]";
+    const terra = "gpt-6.1-terra[1m]";
+    await addCustomModel({ providerAlias: "cx", id: sol, type: "llm" });
+    await addCustomModel({ providerAlias: "cx", id: terra, type: "llm" });
+    await create(pool(1, ["first"]));
+    await create(pool(2, ["second"]));
+    db.run("UPDATE apiKeys SET accessAllow=? WHERE id=?", [JSON.stringify([`cx/${terra}~2`]), "restricted"]);
+    const lock = new Date(Date.now() + 60000).toISOString();
+    for (const id of ["first", "second"]) {
+      await connections.updateProviderConnection(id, {
+        [`modelLock_${terra}`]: lock, [`modelLock_${terra}1`]: lock, [`modelLock_${terra}2`]: lock,
+        [`modelLock_${sol}`]: lock, [`modelLock_${sol}1`]: lock, [`modelLock_${sol}2`]: lock,
+        lastError: "The 'gpt-6.1-sol[1m]2' model is not supported when using Codex with a ChatGPT account.",
+        errorCode: 400,
+      });
+    }
+    const catalog = await models(new NextRequest("http://router.example/v1/models", {
+      headers: { "x-9r-internal-models-fetch": "1" },
+    })).then(response => response.json());
+    for (const variant of [sol, terra]) {
+      for (const number of [1, 2]) {
+        expect(catalog.data.find(entry => entry.id === `cx/${variant}${number}`)?.account_pool).toBe(number);
+        expect(catalog.data.some(entry => entry.id === `cx/${variant}~${number}`)).toBe(false);
+        expect((await inference(`cx/${variant}${number}`, "unrestricted-key", "responses")).status).toBe(200);
+        const [call] = fx.core.mock.lastCall;
+        expect(call.connectionId).toBe(number === 1 ? "first" : "second");
+        expect(call.modelInfo.model).toBe(variant);
+        expect(getModelUpstreamId("cx", call.modelInfo.model)).toBe(variant.replace("[1m]", ""));
+      }
+    }
+    expect((await inference(`cx/${terra}2`, "pool-key", "responses")).status).toBe(200);
+    expect((await inference(`cx/${terra}~2`, "pool-key", "responses")).status).toBe(200);
+    expect((await inference(`cx/${sol}2`, "pool-key", "responses")).status).toBe(403);
+    expect((await inference(`cx/${terra}1`, "pool-key", "responses")).status).toBe(403);
+  });
+
+  it("keeps the separate account lock for a registered context model", async () => {
+    await create(pool(1, ["first"]));
+    await connections.updateProviderConnection("first", {
+      [`modelLock_${model}`]: new Date(Date.now() + 60000).toISOString(),
+      lastError: "Fixture cooldown for the base variant",
+      errorCode: 503,
+    });
+    expect((await inference(`${base}[1m]1`, "unrestricted-key", "responses")).status).toBe(200);
+    expect(fx.core.mock.lastCall[0].connectionId).toBe("first");
   });
 });

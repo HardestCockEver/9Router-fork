@@ -4,6 +4,7 @@ import { PROVIDER_MODELS } from "../providers/index.js";
 import { modelQuotaFamily, modelStrip, modelTargetFormat, modelSupportedFormats, modelParams, normalizeModelId } from "../providers/models/schema.js";
 import { CODEX_REVIEW_SUFFIX, isMuseSparkModel, opencodeFamilyFormats } from "../providers/models/helpers.js";
 import { FORMATS } from "../translator/formats.js";
+import { stripModelContextMarker } from "../utils/modelMarkers.js";
 export { PROVIDER_MODELS };
 
 // OpenCode providers sharing the endpoint-family fallback for unknown model ids
@@ -141,7 +142,11 @@ export function getModelUpstreamId(aliasOrId, modelId, clientBody = null) {
 
   // Look for tiered variant first if a tier was requested (e.g. gemini-3.8-flash-high)
   const tierHit = level ? findTierEntry(models, baseId, level, aliasOrId) : null;
-  const found = tierHit?.entry || findModel(models, baseId, aliasOrId);
+  // Custom Codex [1m] entries can refer to a registered model without a
+  // dedicated extended-context registry entry. Codex takes the base ID on the wire.
+  const contextBase = aliasOrId === "cx" ? stripModelContextMarker(baseId).model : baseId;
+  const found = tierHit?.entry || findModel(models, baseId, aliasOrId) ||
+    (contextBase !== baseId ? findModel(models, contextBase, aliasOrId) : null);
   const resolvedId = found?.upstreamModelId || found?.id;
   if (resolvedId) {
     const presetMatch = resolvedId.match(/\([^()]+\)\s*$/);
