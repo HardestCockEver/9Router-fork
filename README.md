@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./images/9router.png?1" alt="9Router Dashboard" width="800"/>
   
-  # 9Router - FREE AI Router & Token Saver
+  # 9Router-fork
   
   **Never stop coding. Save 20-40% tokens with RTK + auto-fallback to FREE & cheap AI models.**
   
@@ -20,6 +20,14 @@
 [🇧🇷 Português (Brasil)](./i18n/README.pt-BR.md) • [🇻🇳 Tiếng Việt](./i18n/README.vi.md) • [🇨🇳 中文](./i18n/README.zh-CN.md) • [🇯🇵 日本語](./i18n/README.ja-JP.md) • [🇷🇺 Русский](./i18n/README.ru.md) • [🇹🇭 ไทย](./i18n/README.th.md) • [🇮🇷 فارسی](./i18n/README.fa_IR.md) • [🇮🇩 Indonesia](./i18n/README.id-ID.md) • [🇪🇸 Español](./i18n/README.es.md) • [🇫🇷 Français](./i18n/README.fr.md)
 
 </div>
+
+---
+
+## Muse Web
+
+Run [muse2api](https://github.com/HadesDev99/muse2api/tree/23ed5472ada953833ea89ac0e3e2fd4fcc204d0b) on `127.0.0.1:18610` in the same network namespace as 9Router. Add your Muse account in the muse2api admin panel at `/admin`, then use the sidecar's `MUSE2API_KEY` to add a connection under **Providers → Muse Web**.
+
+Use `muse2api/muse-spark` for Chat Completions, Responses, or Messages. Use `muse2api/muse-image-2.0` on `/v1/images/generations` and `muse2api/muse-video-2.0` on `/v1/videos/generations`. Images return inline base64 and videos return an inline MP4 data URL when generation completes.
 
 ---
 
