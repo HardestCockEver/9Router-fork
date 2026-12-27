@@ -868,6 +868,14 @@ export function parseQuotaData(provider, data) {
         }
         break;
 
+      case "muse2api":
+        if (data.quotas) {
+          Object.entries(data.quotas).forEach(([modelKey, quota]) => {
+            normalizedQuotas.push({ ...quota, modelKey });
+          });
+        }
+        break;
+
       case "opendesign-go":
       case "deeprelay":
       case "synthetic":

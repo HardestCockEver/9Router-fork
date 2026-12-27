@@ -56,6 +56,17 @@ describe("GET /v1/models/{id}", () => {
     expect(mocks.buildModelsList).toHaveBeenCalledWith(["image"]);
   });
 
+  it("lists video models through the video capability route", async () => {
+    const videoModel = { id: "muse2api/muse-video-2.0", object: "model", owned_by: "muse2api" };
+    mocks.buildModelsList.mockResolvedValue([videoModel]);
+
+    const response = await GET(new Request("https://router.test/v1/models/video"), params(["video"]));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ object: "list", data: [videoModel] });
+    expect(mocks.buildModelsList).toHaveBeenCalledWith(["video"]);
+  });
+
   it("returns an OpenAI-style model_not_found response for an unknown model", async () => {
     mocks.buildModelsList.mockResolvedValue([chatModel]);
 

@@ -184,7 +184,9 @@ export async function GET(request, { params }) {
     }
 
     // A 429-limited account needs a fresh read (not the cached one) to prove its quota is back.
-    const isRateLimited = Number(connection.errorCode) === 429;
+    // Muse quota is a sidecar account snapshot. It cannot prove that an inference
+    // 429 has cleared (e.g. sidecar queue full or a separate video limit).
+    const isRateLimited = Number(connection.errorCode) === 429 && connection.provider !== "muse2api";
     const readOptions = { force: force || isRateLimited };
     const readStartedAt = Date.now();
 

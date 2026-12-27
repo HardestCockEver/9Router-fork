@@ -583,7 +583,9 @@ export default function ProviderLimits() {
       await Promise.all(
         visibleConnections
           .filter(shouldFetch)
-          .map((conn) => fetchQuota(conn.id, conn.provider)),
+          .map((conn) => fetchQuota(conn.id, conn.provider, {
+            force: force && conn.provider === "muse2api",
+          })),
       );
 
       setLastUpdated(new Date());

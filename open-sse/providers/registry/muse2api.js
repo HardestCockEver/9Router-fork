@@ -8,6 +8,7 @@ const timeoutMs = 330_000;
 export default {
   id: MUSE2API_ID,
   category: "apikey",
+  features: { usage: true, usageApikey: true },
   display: {
     name: "Muse Web",
     icon: "auto_awesome",
