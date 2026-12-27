@@ -52,8 +52,8 @@ export default {
   oauth: {
     authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
-    clientId: "REDACTED_GOOGLE_OAUTH_ID_2",
-    clientSecret: "REDACTED_GOOGLE_OAUTH_SECRET_2",
+    clientId: process.env.GOOGLE_AI_PLAN_OAUTH_CLIENT_ID || "",
+    clientSecret: process.env.GOOGLE_AI_PLAN_OAUTH_CLIENT_SECRET || "",
     scopes: ["openid", "email", "profile", GOOGLE_AI_PLAN_QUOTA_SCOPE],
   },
 };

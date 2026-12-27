@@ -1,16 +1,26 @@
 // Guards the deduped Antigravity OAuth client: same values across all 3 sources after refactor.
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 const EXPECTED = {
-  clientId: "REDACTED_GOOGLE_OAUTH_ID_1",
-  clientSecret: "REDACTED_GOOGLE_OAUTH_SECRET_3",
+  clientId: "fixture-antigravity-client",
+  clientSecret: "fixture-antigravity-secret",
 };
 const GOOGLE = {
-  clientId: "REDACTED_GOOGLE_OAUTH_ID_3",
-  clientSecret: "REDACTED_GOOGLE_OAUTH_SECRET_1",
+  clientId: "fixture-gemini-client",
+  clientSecret: "fixture-gemini-secret",
 };
 
 describe("antigravity oauth client (deduped)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("ANTIGRAVITY_OAUTH_CLIENT_ID", EXPECTED.clientId);
+    vi.stubEnv("ANTIGRAVITY_OAUTH_CLIENT_SECRET", EXPECTED.clientSecret);
+    vi.stubEnv("GEMINI_OAUTH_CLIENT_ID", GOOGLE.clientId);
+    vi.stubEnv("GEMINI_OAUTH_CLIENT_SECRET", GOOGLE.clientSecret);
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
   it("shared source holds the canonical credentials", async () => {
     const { ANTIGRAVITY_OAUTH_CLIENT } = await import("../../open-sse/providers/shared.js");
     expect(ANTIGRAVITY_OAUTH_CLIENT).toEqual(EXPECTED);

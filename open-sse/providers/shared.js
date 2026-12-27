@@ -106,16 +106,16 @@ export { ANTIGRAVITY_IDE_VERSION };
 export const ANTIGRAVITY_IDE_BASE_URL = "https://daily-cloudcode-pa.googleapis.com";
 export const ANTIGRAVITY_IDE_USER_AGENT = buildAntigravityUserAgent(ANTIGRAVITY_IDE_VERSION);
 
-// Antigravity OAuth client credentials (public CLI client — duplicated in usage.js + src/lib/oauth)
+// OAuth client configuration for Antigravity.
 export const ANTIGRAVITY_OAUTH_CLIENT = {
-  clientId: "REDACTED_GOOGLE_OAUTH_ID_1",
-  clientSecret: "REDACTED_GOOGLE_OAUTH_SECRET_3"
+  clientId: process.env.ANTIGRAVITY_OAUTH_CLIENT_ID || "",
+  clientSecret: process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET || "",
 };
 
-// Gemini (Google) OAuth client credentials (public CLI client — shared by gemini, gemini-cli, src/lib/oauth)
+// OAuth client configuration shared by Gemini and Gemini CLI.
 export const GOOGLE_OAUTH_CLIENT = {
-  clientId: "REDACTED_GOOGLE_OAUTH_ID_3",
-  clientSecret: "REDACTED_GOOGLE_OAUTH_SECRET_1"
+  clientId: process.env.GEMINI_OAUTH_CLIENT_ID || "",
+  clientSecret: process.env.GEMINI_OAUTH_CLIENT_SECRET || "",
 };
 
 // OpenCode Console device sign-in — the account behind both OpenCode Go and Zen billing.

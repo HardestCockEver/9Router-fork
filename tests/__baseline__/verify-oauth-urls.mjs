@@ -39,7 +39,6 @@ const resolved = {
     codex: PROVIDERS.codex?.clientId,
     iflow: PROVIDERS.iflow?.clientId,
     kimi: PROVIDERS.kimi?.clientId,
-    "google-ai-plan": PROVIDERS["google-ai-plan"]?.clientId,
     "grok-cli": PROVIDERS["grok-cli"]?.clientId,
   },
 };

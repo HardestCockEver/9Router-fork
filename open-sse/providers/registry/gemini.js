@@ -24,8 +24,8 @@ export default {
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
     format: "gemini",
     thinkingReplay: { importedToolFallback: geminiToolFallback },
-    clientId: "REDACTED_GOOGLE_OAUTH_ID_3",
-    clientSecret: "REDACTED_GOOGLE_OAUTH_SECRET_1",
+    clientId: GOOGLE_OAUTH_CLIENT.clientId,
+    clientSecret: GOOGLE_OAUTH_CLIENT.clientSecret,
     auth: {
       apiKey: {
         header: "x-goog-api-key",
