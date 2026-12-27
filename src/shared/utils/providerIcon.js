@@ -14,6 +14,7 @@ const ICON_ALIASES = {
   // Web-cookie variants ride their brand's existing mark
   "deepseek-web": "deepseek",
   "muse-web": "muse",
+  muse2api: "muse",
   "gemini-web": "gemini",
   "chatgpt-web": "openai",
   "chatgpt": "openai",

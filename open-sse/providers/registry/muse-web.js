@@ -9,7 +9,7 @@ export default {
   ],
   uiAlias: "muse-web",
   display: {
-    name: "Muse Web",
+    name: "Muse Web (Browser)",
     icon: "auto_awesome",
     color: "#7C3AED",
     textIcon: "MU",

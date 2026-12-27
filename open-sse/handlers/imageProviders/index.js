@@ -13,6 +13,7 @@ import runwayml from "./runwayml.js";
 import cloudflareAi from "./cloudflareAi.js";
 import antigravity from "./antigravity.js";
 import museWeb from "./muse-web.js";
+import muse2api from "./muse2api.js";
 import chatgptWeb from "./chatgpt-web.js";
 import geminiWeb from "./gemini-web.js";
 import grokWeb from "./grok-web.js";
@@ -41,6 +42,7 @@ const ADAPTERS = {
   runwayml,
   "cloudflare-ai": cloudflareAi,
   "muse-web": museWeb,
+  muse2api,
   "chatgpt-web": chatgptWeb,
   "gemini-web": geminiWeb,
   "grok-web": grokWeb,

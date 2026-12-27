@@ -158,6 +158,7 @@ import p161 from "./ashna-web.js";
 import p162 from "./aws-quick.js";
 import p163 from "./venice-web.js";
 import p164 from "./chatgpt.js";
+import p165 from "./muse2api.js";
 export default [
   p0,
   p1,
@@ -316,4 +317,5 @@ export default [
   p162,
   p163,
   p164,
+  p165,
 ];

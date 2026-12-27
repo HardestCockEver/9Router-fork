@@ -17,6 +17,7 @@ import {
 import { normalizeProviderId } from "@/lib/providerNormalization";
 import { fetchWebIdentity } from "open-sse/services/webIdentity.js";
 import { createKimiApiKeyProbe, isKimiApiKeyAccepted } from "open-sse/services/kimi.js";
+import { testMuse2ApiKey } from "open-sse/services/muse2api.js";
 
 // Probe a webSearch/webFetch provider using its searchConfig/fetchConfig.
 // Returns true if API key is accepted (status !== 401 && !== 403).
@@ -282,6 +283,8 @@ export async function POST(request) {
       }
 
       switch (provider) {
+        case "muse2api":
+          return NextResponse.json(await testMuse2ApiKey(apiKey));
         case "fal-ai": {
           // Match saved-connection tests: check auth without queueing a paid image.
           const res = await fetch("https://api.fal.ai/v1/models?limit=1", {

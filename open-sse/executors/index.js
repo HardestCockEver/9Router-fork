@@ -25,6 +25,7 @@ import { VeniceWebExecutor } from "./venice-web.js";
 import { AwsQuickExecutor } from "./aws-quick.js";
 import { GeminiWebExecutor } from "./gemini-web.js";
 import { MuseWebExecutor } from "./muse-web.js";
+import { Muse2ApiExecutor } from "./muse2api.js";
 import { VeoAiFreeWebExecutor } from "./veoaifree-web.js";
 import { UcWebExecutor } from "./uc-web.js";
 import { ChatGptWebExecutor } from "./chatgpt-web.js";
@@ -77,6 +78,7 @@ const executors = {
   "aws-quick": new AwsQuickExecutor(),
   "gemini-web": new GeminiWebExecutor(),
   "muse-web": new MuseWebExecutor(),
+  muse2api: new Muse2ApiExecutor(),
   "veoaifree-web": new VeoAiFreeWebExecutor(),
   "veo-free": new VeoAiFreeWebExecutor(), // Alias
   "uc-web": new UcWebExecutor(),
