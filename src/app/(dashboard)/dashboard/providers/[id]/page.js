@@ -6,7 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { getProviderIconSrc, markProviderIconMissing } from "@/shared/utils/providerIcon";
 import { Card, Button, Badge, Input, Modal, CardSkeleton, OAuthModal, AwsQuickAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, IFlowCookieModal, GitLabAuthModal, Toggle, Select, EditConnectionModal, NoAuthProxyCard, ConfirmModal } from "@/shared/components";
-import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
+import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, MEDIA_PROVIDER_KINDS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -179,6 +179,13 @@ export default function ProviderDetailPage() {
   const models = applyQoderModelNames(
     catalogId && liveModels.length ? liveModels : staticModels, customModels, getProviderAlias(providerId)
   );
+  const mediaModelSections = providerId === "muse2api"
+    ? MEDIA_PROVIDER_KINDS.map(({ id, label }) => ({
+        id,
+        label,
+        models: models.filter((model) => getModelKind(model) === id && !disabledModelIds.includes(model.id)),
+      })).filter((section) => section.models.length > 0)
+    : [];
   const providerAlias = getProviderAlias(providerId);
   
   const isOpenAICompatible = isOpenAICompatibleProvider(providerId);
@@ -1907,6 +1914,30 @@ export default function ProviderDetailPage() {
           <p className="text-xs text-red-500 mb-3 break-words">{liveModelsError}</p>
         )}
         {renderModelsSection()}
+        {mediaModelSections.map(({ id, label, models: mediaModels }) => (
+          <section key={id} aria-label={label} className="mt-4 border-t border-border pt-4">
+            <h3 className="mb-2">
+              <Link
+                href={`/dashboard/media-providers/${id}/${providerId}`}
+                className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              >
+                {label}
+                <span aria-hidden="true" className="material-symbols-outlined text-sm">arrow_forward</span>
+              </Link>
+            </h3>
+            <div className="flex flex-wrap gap-3">
+              {mediaModels.map((model) => (
+                <ModelRow
+                  key={model.id}
+                  model={model}
+                  fullModel={`${providerDisplayAlias}/${model.id}`}
+                  copied={copied}
+                  onCopy={copy}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
       </Card>
 
       {bulkActionModal}
