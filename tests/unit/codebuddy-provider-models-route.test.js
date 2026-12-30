@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth/dashboardApi", () => ({ requireDashboardApiAuth: async () => null }));
+
 const db = vi.hoisted(() => ({ connection: null }));
 vi.mock("@/lib/localDb", () => ({
   getProviderConnections: async () => [db.connection],

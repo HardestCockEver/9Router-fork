@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/auth/dashboardApi", () => ({ requireDashboardApiAuth: async () => null }));
 import { injectCustomPrompt } from "../../open-sse/rtk/customPrompt.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 

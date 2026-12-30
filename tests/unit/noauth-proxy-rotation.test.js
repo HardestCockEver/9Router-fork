@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-let directory, db, proxyPools, settings, getProviderCredentials, patch, guard;
+let directory, db, proxyPools, settings, getProviderCredentials, patch, guard, cliToken;
 
 beforeAll(async () => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), "9router-proxy-rotation-"));
@@ -17,6 +17,7 @@ beforeAll(async () => {
   ({ getProviderCredentials } = await import("@/sse/services/auth.js"));
   ({ PATCH: patch } = await import("@/app/api/settings/provider-proxy/[provider]/route.js"));
   ({ proxy: guard } = await import("@/dashboardGuard.js"));
+  cliToken = await (await import("@/shared/utils/machineId.js")).getConsistentMachineId("9r-cli-auth");
 });
 
 afterAll(() => {
@@ -30,9 +31,9 @@ const provider = "opencode";
 const endpoint = `http://router.example/api/settings/provider-proxy/${provider}`;
 const params = { provider };
 const config = (ids) => ({ proxyPoolId: null, rotateStrategy: "round-robin", rotateProxyPoolIds: ids });
-const request = (body) => new NextRequest(endpoint, {
+const request = (body, authenticate = true) => new NextRequest(endpoint, {
   method: "PATCH",
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", ...(authenticate && { "x-9r-cli-token": cliToken }) },
   body: JSON.stringify(body),
 });
 
@@ -46,7 +47,8 @@ describe("selected proxy pools for OpenCode Free", () => {
       codex: { fallbackStrategy: "round-robin" },
     } });
 
-    expect((await guard(request(config(["b", "a"])))).status).toBe(401);
+    expect((await guard(request(config(["b", "a"]), false))).status).toBe(401);
+    expect((await patch(request(config(["b", "a"]), false), { params })).status).toBe(401);
     expect((await patch(request(config(["b", "a"])), { params })).status).toBe(200);
     const selected = (await settings.getSettings()).providerStrategies;
     expect(selected).toEqual({

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth/dashboardApi", () => ({ requireDashboardApiAuth: async () => null }));
+
 vi.mock("@/models", () => ({ getProviderNodeById: vi.fn() }));
 vi.mock("next/server", () => ({
   NextResponse: { json: (body, init = {}) => Response.json(body, init) },

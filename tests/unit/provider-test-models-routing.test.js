@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
+vi.mock("@/lib/auth/dashboardApi", () => ({ requireDashboardApiAuth: async () => null }));
+
 const mocks = vi.hoisted(() => ({
   getProviderConnectionById: vi.fn(),
   getApiKeys: vi.fn(),

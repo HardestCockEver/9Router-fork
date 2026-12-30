@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth/dashboardApi", () => ({ requireDashboardApiAuth: async () => null }));
+
 import {
   NOUS_CHAT_COMPLETIONS_URL,
   NOUS_VALIDATION_MODEL,

@@ -7,6 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 
+vi.mock("@/lib/auth/dashboardApi", () => ({ requireDashboardApiAuth: async () => null }));
+
 const CATALOG_URL = "https://api.commandcode.ai/provider/v1/models?view=client";
 
 const stub = vi.hoisted(() => ({ mode: "ok", calls: [] }));

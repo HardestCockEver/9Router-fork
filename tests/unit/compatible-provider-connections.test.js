@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
+vi.mock("@/lib/auth/dashboardApi", () => ({ requireDashboardApiAuth: async () => null }));
+
 const originalDataDir = process.env.DATA_DIR;
 
 // driver.js keeps the adapter on globalThis so it survives module reloads.

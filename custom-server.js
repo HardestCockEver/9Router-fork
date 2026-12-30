@@ -60,7 +60,13 @@ const wrapCreateServer = (createServer) => (...args) => {
   const wrapped = (req, res) => {
     // Next handles on-demand revalidation before the dashboard proxy. Remove
     // client-supplied control headers, including those on a local proxy hop.
-    for (const name of REVALIDATION_HEADERS) delete req.headers[name];
+    for (const name of REVALIDATION_HEADERS) {
+      if (!Object.hasOwn(req.headers, name)) continue;
+      // Node populates headersDistinct lazily using the original raw header count.
+      const distinctHeaders = req.headersDistinct;
+      if (distinctHeaders) delete distinctHeaders[name];
+      delete req.headers[name];
+    }
     for (let i = req.rawHeaders.length - 2; i >= 0; i -= 2) {
       if (REVALIDATION_HEADERS.has(req.rawHeaders[i].toLowerCase())) req.rawHeaders.splice(i, 2);
     }

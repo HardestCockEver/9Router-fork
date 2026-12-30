@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/auth/dashboardApi", () => ({ requireDashboardApiAuth: async () => null }));
 import { handleSearchCore } from "../../open-sse/handlers/search/index.js";
 import { getProvidersByKind } from "@/shared/constants/providers.js";
 

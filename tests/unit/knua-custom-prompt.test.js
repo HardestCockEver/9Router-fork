@@ -10,7 +10,7 @@ const token = "synthetic-prompt-management-token";
 const inferenceToken = "synthetic-existing-inference-key";
 const digest = createHash("sha256").update(token).digest("hex");
 const endpoint = "/api/integrations/knua/custom-prompt";
-let tempDir, repo, route, dashboardRoute, adapter, guard;
+let tempDir, repo, route, dashboardRoute, adapter, guard, dashboardToken;
 
 const request = (url, options = {}) => new NextRequest(`http://router.example${url}`, {
   ...options,
@@ -28,6 +28,7 @@ beforeAll(async () => {
   route = await import("@/app/api/integrations/knua/custom-prompt/route.js");
   dashboardRoute = await import("@/app/api/settings/model-prompt/route.js");
   guard = (await import("@/dashboardGuard.js")).proxy;
+  dashboardToken = await (await import("@/lib/auth/dashboardSession.js")).createDashboardAuthToken();
   adapter = await (await import("@/lib/db/driver.js")).getAdapter();
   await (await import("@/lib/db/repos/combosRepo.js")).createCombo({ name: "SharedModel", models: ["openai/model-a", "codex/model-a"] });
   adapter.run("INSERT INTO apiKeys(id, key, name, isActive, createdAt) VALUES(?, ?, ?, 1, ?)", ["existing-key", inferenceToken, "Existing key", new Date().toISOString()]);
@@ -137,8 +138,9 @@ describe("Knua single-model prompt API", () => {
 
 describe("Dashboard single-model prompt API", () => {
   const dashboardEndpoint = "/api/settings/model-prompt";
+  const dashboardHeaders = () => ({ Cookie: `auth_token=${dashboardToken}` });
   const saveDashboard = (body) => dashboardRoute.PATCH(request(dashboardEndpoint, {
-    method: "PATCH", body: JSON.stringify(body),
+    method: "PATCH", body: JSON.stringify(body), headers: dashboardHeaders(),
   }));
 
   it("shares the Knua configuration and merges only the selected model", async () => {
@@ -150,7 +152,7 @@ describe("Dashboard single-model prompt API", () => {
     expect((await (await read("cx/model-a")).json()).prompt).toBe("KNUA A");
     expect((await (await read("cx/model-b")).json()).prompt).toBe("DASHBOARD B");
     expect((await repo.getSettings()).customPrompt).toBe("GLOBAL");
-    const loaded = await dashboardRoute.GET(request(dashboardEndpoint + "?model=cx%2Fmodel-b"));
+    const loaded = await dashboardRoute.GET(request(dashboardEndpoint + "?model=cx%2Fmodel-b", { headers: dashboardHeaders() }));
     expect((await loaded.json()).prompt).toBe("DASHBOARD B");
   });
 
