@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { getSettings, setModelCustomPrompt } from "@/lib/db/repos/settingsRepo.js";
 import { modelCustomPromptResult, resolveCustomPromptTarget } from "@/sse/services/customPrompt.js";
@@ -7,9 +8,10 @@ export const dynamic = "force-dynamic";
 const json = (body, status = 200) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-// Dashboard session authentication is enforced by dashboardGuard for /api/settings/*.
 // The Knua management credential stays on the server.
 export async function GET(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const target = await resolveCustomPromptTarget(new URL(request.url).searchParams.get("model"));
     if (!target) return json({ error: "model must use provider/model format" }, 400);
@@ -20,6 +22,8 @@ export async function GET(request) {
 }
 
 export async function PATCH(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   let body;
   try { body = await request.json(); } catch {
     return json({ error: "Invalid JSON body" }, 400);

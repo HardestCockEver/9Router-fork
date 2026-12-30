@@ -1,24 +1,8 @@
 import { NextResponse } from "next/server";
-import { getSettings, validateApiKey } from "@/lib/localDb";
-import { getConsistentMachineId } from "@/shared/utils/machineId";
-import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
+import { validateApiKey } from "@/lib/localDb";
+import { hasValidCliToken, hasValidDashboardSession, isAuthenticated, loadDashboardSettings, requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
 import { authenticateKnuaCustomPrompt, KNUA_CUSTOM_PROMPT_PATH } from "@/lib/auth/knuaCustomPrompt.js";
-
-const CLI_TOKEN_HEADER = "x-9r-cli-token";
-const CLI_TOKEN_SALT = "9r-cli-auth";
-
-let cachedCliToken = null;
-async function getCliToken() {
-  if (!cachedCliToken) cachedCliToken = await getConsistentMachineId(CLI_TOKEN_SALT);
-  return cachedCliToken;
-}
-
-async function hasValidCliToken(request) {
-  const token = request.headers.get(CLI_TOKEN_HEADER);
-  if (!token) return false;
-  return token === await getCliToken();
-}
 
 // Public API paths — no auth required (LLM API has its own key auth inside handler).
 const PUBLIC_API_PATHS = [
@@ -173,27 +157,6 @@ async function canAccessLocalOnlyRoute(request) {
   return false;
 }
 
-async function hasValidToken(request) {
-  const token = request.cookies.get("auth_token")?.value;
-  return await verifyDashboardAuthToken(token);
-}
-
-// Read settings directly from DB to avoid self-fetch deadlock in proxy
-async function loadSettings() {
-  try {
-    return await getSettings();
-  } catch {
-    return null;
-  }
-}
-
-async function isAuthenticated(request) {
-  if (await hasValidToken(request)) return true;
-  const settings = await loadSettings();
-  if (settings && settings.requireLogin === false) return true;
-  return false;
-}
-
 function isPublicApi(pathname) {
   if (isPublicLlmApi(pathname)) return true;
   return PUBLIC_API_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -230,9 +193,7 @@ export async function proxy(request) {
 
   // Always protected - require valid JWT or local CLI token (machineId-based)
   if (ALWAYS_PROTECTED.some((p) => pathname.startsWith(p))) {
-    if (await hasValidCliToken(request) || await hasValidToken(request))
-      return NextResponse.next();
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return (await requireDashboardApiAuth(request, { alwaysRequireLogin: true })) || NextResponse.next();
   }
 
   if (isPublicLlmApi(pathname)) {
@@ -243,9 +204,7 @@ export async function proxy(request) {
   // Deny-by-default for /api/* — public allow-list bypasses, everything else requires auth.
   if (pathname.startsWith("/api/")) {
     if (isPublicApi(pathname)) return NextResponse.next();
-    if (await hasValidCliToken(request) || await isAuthenticated(request))
-      return NextResponse.next();
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return (await requireDashboardApiAuth(request)) || NextResponse.next();
   }
 
   // Protect all dashboard routes
@@ -254,7 +213,7 @@ export async function proxy(request) {
     let tunnelDashboardAccess = true;
 
     try {
-      const settings = await loadSettings();
+      const settings = await loadDashboardSettings();
       if (settings) {
         requireLogin = settings.requireLogin !== false;
         tunnelDashboardAccess = settings.tunnelDashboardAccess === true;
@@ -277,14 +236,7 @@ export async function proxy(request) {
     if (!requireLogin) return NextResponse.next();
 
     // Verify JWT token
-    const token = request.cookies.get("auth_token")?.value;
-    if (token) {
-      if (await verifyDashboardAuthToken(token)) {
-        return NextResponse.next();
-      } else {
-        return NextResponse.redirect(new URL("/login", request.url));
-      }
-    }
+    if (await hasValidDashboardSession(request)) return NextResponse.next();
 
     return NextResponse.redirect(new URL("/login", request.url));
   }

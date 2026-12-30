@@ -1,10 +1,14 @@
 const http = require("http");
+const https = require("https");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { pathToFileURL } = require("url");
 
-const origCreate = http.createServer.bind(http);
+const REVALIDATION_HEADERS = new Set([
+  "x-prerender-revalidate",
+  "x-prerender-revalidate-if-generated",
+]);
 
 // Per-process secret proving x-9r-real-ip was stamped below rather than sent by the client.
 // A bare `next start` / `next dev` never loads this file, so it cannot produce a matching
@@ -46,14 +50,20 @@ function startBackgroundTokenRefreshFromCustomServer() {
     });
 }
 
-// Wrap Next standalone HTTP server: derive client IP from the TCP socket
+// Wrap Next standalone HTTP(S) server: derive client IP from the TCP socket
 // (unspoofable) and strip client-supplied forwarding headers so downstream
 // rate-limiting keys on the real peer address instead of attacker-controlled XFF.
-http.createServer = (...args) => {
+const wrapCreateServer = (createServer) => (...args) => {
   const handler = args.find((a) => typeof a === "function");
   const rest = args.filter((a) => typeof a !== "function");
-  if (!handler) return origCreate(...args);
+  if (!handler) return createServer(...args);
   const wrapped = (req, res) => {
+    // Next handles on-demand revalidation before the dashboard proxy. Remove
+    // client-supplied control headers, including those on a local proxy hop.
+    for (const name of REVALIDATION_HEADERS) delete req.headers[name];
+    for (let i = req.rawHeaders.length - 2; i >= 0; i -= 2) {
+      if (REVALIDATION_HEADERS.has(req.rawHeaders[i].toLowerCase())) req.rawHeaders.splice(i, 2);
+    }
     const socketIp = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : "";
     const xff = req.headers["x-forwarded-for"];
     const xRealIp = req.headers["x-real-ip"];
@@ -72,7 +82,7 @@ http.createServer = (...args) => {
     if (viaProxy) req.headers["x-9r-via-proxy"] = "1";
     return handler(req, res);
   };
-  const server = origCreate(...rest, wrapped);
+  const server = createServer(...rest, wrapped);
   server.once("listening", () => {
     startBackgroundTokenRefreshFromCustomServer();
   });
@@ -124,6 +134,9 @@ http.createServer = (...args) => {
   };
   return server;
 };
+
+http.createServer = wrapCreateServer(http.createServer.bind(http));
+https.createServer = wrapCreateServer(https.createServer.bind(https));
 
 if (require.main === module) {
   const standalone = path.join(__dirname, "server.js");

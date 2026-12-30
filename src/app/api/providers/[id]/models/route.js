@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { getProviderConnectionById } from "@/models";
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/shared/constants/providers";
@@ -114,10 +115,14 @@ async function listModels({ params }, forceRefresh) {
   }
 }
 
-export function GET(request, context) {
+export async function GET(request, context) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   return listModels(context, false);
 }
 
-export function POST(request, context) {
+export async function POST(request, context) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   return listModels(context, true);
 }

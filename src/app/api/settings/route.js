@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
@@ -15,7 +16,9 @@ const SETTINGS_RESPONSE_HEADERS = {
 // Secrets must never be mass-assigned from request body (CWE-915)
 const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted"];
 
-export async function GET() {
+export async function GET(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const settings = await getSettings();
     const { password, oidcClientSecret, ...safeSettings } = settings;
@@ -37,6 +40,8 @@ export async function GET() {
 }
 
 export async function PATCH(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json();
     if ((body.customPromptEnabled !== undefined && typeof body.customPromptEnabled !== "boolean") ||

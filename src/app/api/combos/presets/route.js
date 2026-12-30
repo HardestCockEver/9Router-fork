@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { getCombos, createCombo, getProviderConnections } from "@/lib/localDb";
 import { buildPresetItems, PRESET_SOURCES } from "@/lib/comboPresets";
@@ -48,6 +49,8 @@ function parseSource(value) {
 
 // GET /api/combos/presets?source=cursor|claude — preview items
 export async function GET(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(request.url);
     const source = parseSource(searchParams.get("source"));
@@ -73,6 +76,8 @@ export async function GET(request) {
 
 // POST /api/combos/presets — create missing combos for a source
 export async function POST(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json().catch(() => ({}));
     const source = parseSource(body?.source);

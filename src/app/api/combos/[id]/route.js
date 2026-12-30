@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { getComboById, updateCombo, deleteCombo, getComboByName } from "@/lib/localDb";
 import { resetComboRotation } from "open-sse/services/combo.js";
@@ -7,6 +8,8 @@ const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
 
 // GET /api/combos/[id] - Get combo by ID
 export async function GET(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const combo = await getComboById(id);
@@ -24,6 +27,8 @@ export async function GET(request, { params }) {
 
 // PUT /api/combos/[id] - Update combo
 export async function PUT(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -62,6 +67,8 @@ export async function PUT(request, { params }) {
 
 // DELETE /api/combos/[id] - Delete combo
 export async function DELETE(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const prev = await getComboById(id);

@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { deleteApiKey, getApiKeyById, updateApiKey } from "@/lib/localDb";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
@@ -6,6 +7,8 @@ import { API_KEY_NAME_MAX_LENGTH, API_KEY_NOTE_MAX_LENGTH } from "@/shared/const
 
 // GET /api/keys/[id] - Get single key
 export async function GET(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const key = await getApiKeyById(id);
@@ -21,6 +24,8 @@ export async function GET(request, { params }) {
 
 // PUT /api/keys/[id] - Update key
 export async function PUT(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -73,6 +78,8 @@ export async function PUT(request, { params }) {
 
 // DELETE /api/keys/[id] - Delete API key
 export async function DELETE(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
 

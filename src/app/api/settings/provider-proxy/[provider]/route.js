@@ -1,8 +1,11 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { setProviderProxyRotation } from "@/lib/db/repos/settingsRepo.js";
 import { getProxyPools } from "@/lib/db/repos/proxyPoolsRepo.js";
 import { FREE_PROVIDERS } from "@/shared/constants/providers.js";
 
 export async function PATCH(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   const { provider } = await params;
   if (!Object.hasOwn(FREE_PROVIDERS, provider) || !FREE_PROVIDERS[provider].noAuth) {
     return Response.json({ error: "Unknown public provider" }, { status: 404 });

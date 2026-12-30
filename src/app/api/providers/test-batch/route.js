@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { getProviderConnections } from "@/models";
 import {
@@ -41,6 +42,8 @@ function isCompatibleProvider(providerId) {
 
 // POST /api/providers/test-batch - Test multiple connections by group
 export async function POST(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json();
     const { mode, providerId } = body;

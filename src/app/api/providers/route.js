@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { readProviderCatalogs } from "@/lib/db/repos/connectionsRepo.js";
 import { activeCatalogProviders, catalogModelsByProvider } from "@/shared/utils/selectableModels";
 import { NextResponse } from "next/server";
@@ -50,6 +51,8 @@ async function normalizeProxyPoolId(proxyPoolId) {
 
 // GET /api/providers - List all connections
 export async function GET(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const connections = await getProviderConnections();
 
@@ -87,6 +90,8 @@ export async function GET(request) {
 
 // POST /api/providers - Create new connection (API Key only, OAuth via separate flow)
 export async function POST(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json();
     const provider = normalizeProviderId(body.provider);

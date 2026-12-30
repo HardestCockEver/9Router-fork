@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { getProviderConnections } from "@/lib/localDb";
 import { backfillCodexEmails } from "@/lib/oauth/providers";
@@ -76,6 +77,8 @@ function sortConnections(connections, sort) {
 }
 
 export async function GET(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     await backfillCodexEmails();
 

@@ -10,11 +10,15 @@ const require = createRequire(import.meta.url);
 let server;
 let baseUrl;
 let seenHeaders;
+let seenRawHeaders;
+let seenDistinctHeaders;
 
 beforeAll(async () => {
   require("../../custom-server.js");
   server = http.createServer((req, res) => {
     seenHeaders = req.headers;
+    seenRawHeaders = req.rawHeaders;
+    seenDistinctHeaders = req.headersDistinct;
     res.end("ok");
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -67,6 +71,24 @@ describe("custom-server peer header sanitizing", () => {
     expect(headers["x-9r-real-ip"]).toBe("203.0.113.9");
     expect(headers["x-forwarded-for"]).toBeUndefined();
   });
+
+  it.each([{}, { "x-forwarded-for": "203.0.113.9" }])(
+    "removes revalidation control headers before routing with forwarding headers %j",
+    async (forwarded) => {
+      const headers = await get({
+        ...forwarded,
+        "X-Prerender-Revalidate": "header-filter-fixture",
+        "X-Prerender-Revalidate-If-Generated": "header-filter-fixture",
+        "X-Test-Header": "kept",
+      });
+      for (const name of ["x-prerender-revalidate", "x-prerender-revalidate-if-generated"]) {
+        expect(headers[name]).toBeUndefined();
+        expect(seenDistinctHeaders[name]).toBeUndefined();
+        expect(seenRawHeaders.filter((_, index) => index % 2 === 0).map((key) => key.toLowerCase())).not.toContain(name);
+      }
+      expect(headers["x-test-header"]).toBe("kept");
+    }
+  );
 
   // chat.js snapshots every client header into the request detail. Anything that grants
   // access must not survive into a record the dashboard renders and cloud sync uploads.

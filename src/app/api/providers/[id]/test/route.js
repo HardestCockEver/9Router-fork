@@ -1,8 +1,11 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { testSingleConnection } from "./testUtils.js";
 
 // POST /api/providers/[id]/test - Test connection
 export async function POST(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const result = await testSingleConnection(id);

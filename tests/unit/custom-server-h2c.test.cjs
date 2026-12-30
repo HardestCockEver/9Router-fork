@@ -13,6 +13,8 @@ test("serves h2c POST requests as HTTP/1.1", async () => {
     assert.equal(req.headers.upgrade, undefined);
     assert.equal(req.headers["http2-settings"], undefined);
     assert.equal(req.headers.connection, "close");
+    assert.equal(req.headers["x-prerender-revalidate"], undefined);
+    assert.equal(req.headers["x-prerender-revalidate-if-generated"], undefined);
     const body = [];
     for await (const chunk of req) body.push(chunk);
     assert.equal(Buffer.concat(body).toString("utf8"), '{"model":"test","stream":true}');
@@ -40,6 +42,8 @@ test("serves h2c POST requests as HTTP/1.1", async () => {
           "HTTP2-Settings: AAEAAEAAAAIAAAAAAAMAAAAAAAQBAAAAAAUAAEAAAAYABgAA",
           `Content-Length: ${Buffer.byteLength(body)}`,
           "Content-Type: application/json",
+          "x-prerender-revalidate: header-filter-fixture",
+          "x-prerender-revalidate-if-generated: header-filter-fixture",
           "",
           "",
         ].join("\r\n"));

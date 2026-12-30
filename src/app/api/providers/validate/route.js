@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { ACCEPT_ENCODING } from "open-sse/utils/zstdCompat.js";
 import { getProviderNodeById } from "@/models";
@@ -95,6 +96,8 @@ async function probeMediaProvider(provider, apiKey) {
 
 // POST /api/providers/validate - Validate API key with provider
 export async function POST(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json();
     const provider = normalizeProviderId(body.provider);

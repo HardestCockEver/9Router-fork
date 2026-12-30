@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { PROVIDERS } from "open-sse/config/providers.js";
@@ -67,6 +68,8 @@ async function readOverrides() {
  * GET /api/providers/[id]/overrides — user override for this provider
  */
 export async function GET(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     // URL may use an alias (gcli, cc…) — key everything by canonical registry id
@@ -89,6 +92,8 @@ export async function GET(request, { params }) {
  * Empty payload clears the override.
  */
 export async function PUT(request, { params }) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const canonical = resolveProviderAlias(id);

@@ -1,3 +1,4 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { createProviderConnection, deleteProviderConnection, getProviderConnections, updateProviderConnection } from "@/models";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
@@ -15,6 +16,8 @@ import { fetchWebIdentity } from "open-sse/services/webIdentity.js";
 // GET /api/providers/web-login            → supported provider list
 // GET /api/providers/web-login?provider=x → session status (saves once on success)
 export async function GET(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   const provider = request.nextUrl.searchParams.get("provider");
   if (!provider) {
     return NextResponse.json({ providers: listWebLoginProviders(), profiles: listWebLoginProfiles() });
@@ -116,6 +119,8 @@ export async function GET(request) {
 
 // POST /api/providers/web-login {provider, profile?} → start login window
 export async function POST(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json();
     const provider = String(body?.provider || "").trim();
@@ -132,6 +137,8 @@ export async function POST(request) {
 
 // DELETE /api/providers/web-login?provider=x → cancel a running session
 export async function DELETE(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   const provider = request.nextUrl.searchParams.get("provider");
   if (!provider) {
     return NextResponse.json({ error: "provider is required" }, { status: 400 });

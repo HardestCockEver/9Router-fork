@@ -1,7 +1,10 @@
+import { requireDashboardApiAuth } from "@/lib/auth/dashboardApi";
 import { NextResponse } from "next/server";
 import { testProxyUrl } from "@/lib/network/proxyTest";
 
 export async function POST(request) {
+  const denied = await requireDashboardApiAuth(request);
+  if (denied) return denied;
   try {
     const body = await request.json();
     const result = await testProxyUrl({
